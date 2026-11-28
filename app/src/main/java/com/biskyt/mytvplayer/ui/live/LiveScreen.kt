@@ -157,7 +157,8 @@ fun LiveScreen(initialFilter: ChannelFilter?, initialGuide: Boolean, radio: Bool
                 // the focus from them when the list loads late (a slow box, or the category shown in place of one
                 // hidden). Not a focus the app moves there itself: the channel played last still takes it back.
                 Modifier.onPreviewKeyEvent {
-                    vm.restoreFocusPending = false
+                    // Also Right: the focus goes where the user moves it, and the guide still shows the channel used last.
+                    if (it.type == KeyEventType.KeyDown) vm.restoreFocusPending = false
                     false
                 }
             ) {

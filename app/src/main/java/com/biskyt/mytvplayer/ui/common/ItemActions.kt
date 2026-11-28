@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -147,7 +148,8 @@ fun ItemActionsPanel(
         BoardPanelTitle(title, Modifier.padding(bottom = if (subtitle == null) 6.bd else 2.bd))
         subtitle?.let { BoardPanelSubtitle(it, Modifier.padding(bottom = 8.bd)) }
         val labels = optionLabels(actions)
-        val focus = rememberOptionFocus(labels, used?.value)
+        val focus = rememberOptionFocus(used?.value)
+        focus.Follow(labels)
         actions.forEachIndexed { i, a ->
             focus.ActionRow(labels, i, a) {
                 used?.value = optionPlace(labels, i)
@@ -161,34 +163,54 @@ fun ItemActionsPanel(
 fun optionLabels(actions: List<ItemAction>): List<String?> = actions.map { it.takeUnless { a -> a is ItemAction.Heading }?.label }
 
 /**
- * The focus of an options panel ([ItemActionsPanel], the player's More) with [labels] (see [optionLabels]): the option
- * it follows, first the one [used] (back from the panel it opened), then the one the user moves to. Each time the
- * options change (some are read later, such as TMDB's), that option's row takes the focus: the focus stays on it, and a
- * late option does not take it. On a TV only. [reveal] brings a row on screen before it takes the focus (a lazy list's
- * row has nothing to focus until then). Each row goes in [OptionFocus.ActionRow], or [OptionFocus.Row] for a row that
- * is not an [ItemAction].
+ * The focus of an options panel ([ItemActionsPanel], the player's More): the option it follows, first the one [used]
+ * (back from the panel it opened), then the one the user moves to. [OptionFocus.Follow] gives that option's row the
+ * focus as the options change. Each row goes in [OptionFocus.ActionRow], or [OptionFocus.Row] for a row that is not an
+ * [ItemAction]. Kept apart from [OptionFocus.Follow], so that a panel can keep it while something else takes the
+ * options' place for a time (a question about the option chosen, see [OptionFocus.choose]). A panel must call
+ * [OptionFocus.Follow] too: without it, no row takes the focus.
  */
 @Composable
-fun rememberOptionFocus(labels: List<String?>, used: OptionPlace?, reveal: suspend (Int) -> Unit = {}): OptionFocus {
-    // Not rememberFirstFocus: the panel must know which focus moves are its own.
-    val focus = remember { OptionFocus(used) }
-    val tv = LocalFormFactor.current.isTv
-    val show by rememberUpdatedState(reveal)
-    LaunchedEffect(labels, tv) { if (tv) focus.focus(labels) { show(it) } else focus.moving = false }
-    return focus
-}
+fun rememberOptionFocus(used: OptionPlace?): OptionFocus = remember { OptionFocus(used) } // not rememberFirstFocus: see Follow
 
 /**
  * See [rememberOptionFocus]. Its moves of the focus are its own, not the user's, until its first move: the window's own
  * first focus, as it opens, is not the user's. Not state: a move of the focus needs no new composition.
  */
 class OptionFocus internal constructor(place: OptionPlace?) {
+    /**
+     * Each time the options' [labels] (see [optionLabels]) change (some are read later, such as TMDB's), the row of the
+     * option followed takes the focus: the focus stays on it, and a late option does not take it. On a TV only.
+     * [reveal] brings a row on screen before it takes the focus (a lazy list's row has nothing to focus until then).
+     */
+    @Composable
+    fun Follow(labels: List<String?>, reveal: suspend (Int) -> Unit = {}) {
+        val tv = LocalFormFactor.current.isTv
+        val show by rememberUpdatedState(reveal)
+        // Again once an option is chosen (see choose), also when the labels stay the same.
+        LaunchedEffect(labels, tv, chosen) { if (tv) focus(labels) { show(it) } else moving = false }
+    }
+
+    /**
+     * The option at [i] of [labels] is chosen while its row may not have the focus (a tap), and the panel shows
+     * something else in the options' place: when they come back, that option takes the focus (see [Follow]).
+     */
+    fun choose(labels: List<String?>, i: Int) {
+        place = optionPlace(labels, i)
+        focused = -1
+        moving = true
+        chosen++
+    }
+
+    /** How many times an option was chosen (see [choose]): [Follow] runs again for each. */
+    private var chosen by mutableIntStateOf(0)
+
     private var place = place
         set(value) {
             field = value
             seen = true // only the user's moves and renames set it, to an option that is there
         }
-    internal var moving = true
+    private var moving = true
 
     /** Whether the option followed was in the panel: the option used can load late, after the panel opens. */
     private var seen = false
@@ -206,13 +228,15 @@ class OptionFocus internal constructor(place: OptionPlace?) {
     private var followedPlace: OptionPlace? = null
     private var followed = -1
 
-    /** The row of the option followed in [labels]: worked out once for each change, not once for each row. */
+    /**
+     * The row of the option followed in [labels]: worked out once for each change, not once for each row, nor again for
+     * the same labels in a new list (a panel's labels are made again as it recomposes).
+     */
     private fun followedRow(labels: List<String?>): Int {
-        if (labels !== followedLabels || place != followedPlace) {
-            followed = focusedAt(labels, place)
-            followedLabels = labels
-            followedPlace = place
-        }
+        if (labels === followedLabels && place == followedPlace) return followed
+        if (labels != followedLabels || place != followedPlace) followed = focusedAt(labels, place)
+        followedLabels = labels
+        followedPlace = place
         return followed
     }
 
@@ -239,7 +263,8 @@ class OptionFocus internal constructor(place: OptionPlace?) {
             }
         ) {
             val requester = Modifier.focusRequester(requester(i))
-            val shown = link?.takeIf { (row, _) -> row == place && i == followedRow(labels) }?.second ?: 0
+            // Only the row followed reads the link: a move between links recomposes that row, not every row.
+            val shown = if (i == followedRow(labels)) link?.takeIf { (row, _) -> row == place }?.second ?: 0 else 0
             content(requester, shown)
         }
     }
@@ -251,7 +276,7 @@ class OptionFocus internal constructor(place: OptionPlace?) {
     }
 
     /** Focuses the row of the option followed in [labels], once the options change; [reveal] brings it on screen. */
-    internal suspend fun focus(labels: List<String?>, reveal: suspend (Int) -> Unit) {
+    private suspend fun focus(labels: List<String?>, reveal: suspend (Int) -> Unit = {}) {
         val i = followedRow(labels)
         try {
             if (i < 0) return

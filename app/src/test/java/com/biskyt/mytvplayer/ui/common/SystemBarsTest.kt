@@ -8,13 +8,18 @@ import org.junit.Test
 class SystemBarsTest {
     @Test
     fun `while watching, always hidden`() {
-        assertTrue(barsHiddenOn(playback = true, fullScreen = false))
-        assertTrue(barsHiddenOn(playback = true, fullScreen = true))
+        assertTrue(barsHiddenOn(playback = true, fullScreen = false, tvLayout = false))
+        assertTrue(barsHiddenOn(playback = true, fullScreen = true, tvLayout = false))
     }
 
     @Test
     fun `on the other screens, shown unless the user chose full screen`() {
-        assertFalse(barsHiddenOn(playback = false, fullScreen = false))
-        assertTrue(barsHiddenOn(playback = false, fullScreen = true))
+        assertFalse(barsHiddenOn(playback = false, fullScreen = false, tvLayout = false))
+        assertTrue(barsHiddenOn(playback = false, fullScreen = true, tvLayout = false))
+    }
+
+    @Test
+    fun `with the TV's layout, always hidden`() {
+        assertTrue(barsHiddenOn(playback = false, fullScreen = false, tvLayout = true))
     }
 }

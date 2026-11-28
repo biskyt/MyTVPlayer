@@ -117,9 +117,11 @@ fun PlayerSheet(sheet: PlaybackViewModel.Sheet, vm: PlaybackViewModel) {
     // The list opens on the option to focus (the one used last, back from the panel it opened, else the first), so that
     // it is there to take the focus.
     val list = remember(sheet) { LazyListState(if (more) moreRow(focusedAt(labels, vm.moreUsed)) else 0) }
-    // As every options panel: the focus follows the option, as options load above it (see rememberOptionFocus).
+    // As every options panel: the focus follows the option, as options load above it (see OptionFocus.Follow).
     val focus = if (more) {
-        rememberOptionFocus(labels, vm.moreUsed) { list.reveal(moreRow(it)) }
+        val focus = rememberOptionFocus(vm.moreUsed)
+        focus.Follow(labels) { list.reveal(moreRow(it)) }
+        focus
     } else {
         null
     }
