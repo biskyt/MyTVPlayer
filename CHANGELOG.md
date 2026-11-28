@@ -3,6 +3,11 @@
 Each version's section becomes its GitHub release notes, so it is written for the people using the app: plain
 English, one bullet of one sentence per change.
 
+## 1.43.1
+- On a phone with the TV's layout, the status and navigation bars stay hidden.
+- The Full screen setting shows only with the phone and tablet layouts.
+- Options panels and the player's More menu do less work as you move between options.
+
 ## 1.43.0
 - On a phone or tablet, the status and navigation bars show on every screen except while watching.
 - A Full screen setting in Appearance hides them on every screen.

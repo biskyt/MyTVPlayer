@@ -40,9 +40,10 @@ val LocalBarsHidden = compositionLocalOf { true }
 
 /**
  * Whether a touch screen hides its system bars on [playback] or another screen: always while watching, and on the other
- * screens only when the user chose [fullScreen] (the owner, 2026-11-28).
+ * screens only when the user chose [fullScreen] (the owner, 2026-11-28). Always with the TV's layout ([tvLayout]): its
+ * canvas is as wide as the window, so no bars may take room from it.
  */
-fun barsHiddenOn(playback: Boolean, fullScreen: Boolean): Boolean = playback || fullScreen
+fun barsHiddenOn(playback: Boolean, fullScreen: Boolean, tvLayout: Boolean): Boolean = playback || fullScreen || tvLayout
 
 /** A phone's system bars and camera cutout, for a screen to keep clear of. */
 val BarsAndCutout: WindowInsets

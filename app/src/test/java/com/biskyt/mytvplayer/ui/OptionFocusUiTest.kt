@@ -3,6 +3,7 @@ package com.biskyt.mytvplayer.ui
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -12,6 +13,10 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performSemanticsAction
 import com.biskyt.mytvplayer.core.vod.TitleLink
 import com.biskyt.mytvplayer.testutil.Navigators
 import com.biskyt.mytvplayer.testutil.TestApp
@@ -20,6 +25,7 @@ import com.biskyt.mytvplayer.testutil.focusedText
 import com.biskyt.mytvplayer.testutil.idleFrames
 import com.biskyt.mytvplayer.testutil.press
 import com.biskyt.mytvplayer.testutil.waitForFocus
+import com.biskyt.mytvplayer.testutil.waitForText
 import com.biskyt.mytvplayer.ui.common.BoardOption
 import com.biskyt.mytvplayer.ui.common.ItemAction
 import com.biskyt.mytvplayer.ui.common.ItemActionsPanel
@@ -82,9 +88,8 @@ class OptionFocusUiTest {
         compose.setContent {
             MyTvTheme {
                 val list = remember { LazyListState(focusedAt(labels.value, used)) }
-                val focus = rememberOptionFocus(labels.value, used) { i ->
-                    list.reveal(i)
-                }
+                val focus = rememberOptionFocus(used)
+                focus.Follow(labels.value) { list.reveal(it) }
                 LazyColumn(Modifier.fillMaxSize(), list) {
                     itemsIndexed(labels.value) { i, label ->
                         focus.Row(labels.value, i) { requester, _ -> BoardOption(label, modifier = requester) {} }
@@ -95,6 +100,39 @@ class OptionFocusUiTest {
         compose.waitForFocus("Option 5")
         labels.value = (0 until 20).map { "Extra $it" } + options
         compose.waitForFocus("Option 5")
+    }
+
+    @Test
+    fun `an option chosen by a tap takes the focus when the options come back after a question in their place`() {
+        val labels = listOf("Alpha", "Bravo", "Charlie")
+        val asking = mutableStateOf(false)
+        compose.setContent {
+            MyTvTheme {
+                // Kept while the question takes the options' place; the options follow it again when they come back.
+                val focus = rememberOptionFocus(null)
+                Column {
+                    if (asking.value) {
+                        BoardOption("Are you sure?") {}
+                    } else {
+                        focus.Follow(labels)
+                        labels.forEachIndexed { i, label ->
+                            focus.Row(labels, i) { requester, _ ->
+                                BoardOption(label, modifier = requester) {
+                                    focus.choose(labels, i)
+                                    asking.value = true
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        compose.waitForFocus("Alpha")
+        // A tap: Charlie is chosen without the focus on it.
+        compose.onAllNodes(hasText("Charlie") and hasClickAction())[0].performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForText("Are you sure?")
+        asking.value = false
+        compose.waitForFocus("Charlie")
     }
 
     private fun show(actions: MutableState<List<ItemAction>>, used: OptionPlace?) {
