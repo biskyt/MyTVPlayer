@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.biskyt.mytvplayer.AppContainer
+import com.biskyt.mytvplayer.MainActivity
 import com.biskyt.mytvplayer.container
 import com.biskyt.mytvplayer.data.ChannelFilter
 import com.biskyt.mytvplayer.data.LauncherTarget
@@ -41,12 +43,16 @@ import com.biskyt.mytvplayer.data.db.VOD_EPISODE
 import com.biskyt.mytvplayer.data.db.VOD_MOVIE
 import com.biskyt.mytvplayer.ui.common.Ambience
 import com.biskyt.mytvplayer.ui.common.AmbientBackground
+import com.biskyt.mytvplayer.ui.common.BarsAndCutout
 import com.biskyt.mytvplayer.ui.common.LocalAmbience
+import com.biskyt.mytvplayer.ui.common.LocalBarsHidden
 import com.biskyt.mytvplayer.ui.common.LocalTopBarInset
+import com.biskyt.mytvplayer.ui.common.LocalTouch
 import com.biskyt.mytvplayer.ui.common.SyncToast
 import com.biskyt.mytvplayer.ui.common.Tab
 import com.biskyt.mytvplayer.ui.common.TabScaffoldGap
 import com.biskyt.mytvplayer.ui.common.TopBar
+import com.biskyt.mytvplayer.ui.common.barsHiddenOn
 import com.biskyt.mytvplayer.ui.common.onGuideKey
 import com.biskyt.mytvplayer.ui.guide.GuideMatchingScreen
 import com.biskyt.mytvplayer.ui.guide.GuideSourcesScreen
@@ -153,18 +159,23 @@ fun AppRoot() {
         val hasPlaylist = s.activePlaylistId != 0L
         // The browsing screens' background follows the card with focus (see AmbientBackground).
         val ambience = remember { Ambience() }
-        Box(
-            Modifier.fillMaxSize().background(Palette.background)
-                // Clear of a phone's camera cutout (TVs have none).
-                .windowInsetsPadding(WindowInsets.displayCutout)
-                .guideButton(nav, hasPlaylist)
-        ) {
-            PhoneOrientation(nav.current.screen)
+        val barsHidden = systemBarsHidden(nav.current.screen, s.fullScreen)
+        // The background fills the screen, also behind the system bars where they show.
+        Box(Modifier.fillMaxSize().background(Palette.background)) {
             AmbientBackground(ambience, s.backdropLevel, shown = nav.current.screen.hasAmbience)
-            CompositionLocalProvider(LocalAmbience provides ambience) {
-                NavHost(nav) { screen -> ScreenContent(screen, hasPlaylist) }
+            Box(
+                Modifier.fillMaxSize()
+                    // Clear of a phone's camera cutout (TVs have none), and of its system bars where they show: by the
+                    // app's own choice, not as they come and go, so that the player is not drawn inset as they hide.
+                    .windowInsetsPadding(if (barsHidden) WindowInsets.displayCutout else BarsAndCutout)
+                    .guideButton(nav, hasPlaylist)
+            ) {
+                PhoneOrientation(nav.current.screen)
+                CompositionLocalProvider(LocalAmbience provides ambience, LocalBarsHidden provides barsHidden) {
+                    NavHost(nav) { screen -> ScreenContent(screen, hasPlaylist) }
+                }
+                SyncToast(nav, Modifier.align(Alignment.BottomEnd).padding(toastPadding(LocalFormFactor.current, nav.current.screen)))
             }
-            SyncToast(nav, Modifier.align(Alignment.BottomEnd).padding(toastPadding(LocalFormFactor.current, nav.current.screen)))
         }
     }
 }
@@ -352,6 +363,21 @@ internal fun toastPadding(form: FormFactor, screen: Screen): PaddingValues {
 }
 
 private val TOAST_GAP = 24.dp
+
+/**
+ * Hides a touch screen's system bars while watching, and shows them on the other screens unless the user chose full
+ * screen (see barsHiddenOn); returns whether they are hidden. A TV has none: true, as before.
+ */
+@Composable
+private fun systemBarsHidden(screen: Screen, fullScreen: Boolean): Boolean {
+    val activity = LocalActivity.current as? MainActivity
+    // A TV box that says it has a touch screen keeps its bars hidden, as before.
+    val tv = remember(activity) { activity?.looksLikeTv() == true }
+    val hidden = !LocalTouch.current || tv || barsHiddenOn(screen.isPlayback, fullScreen)
+    // At once (not a frame later), as the screen changes.
+    SideEffect { activity?.barsHidden = hidden }
+    return hidden
+}
 
 /**
  * Which way up the screen is on a touch screen (the owner, 2026-11-25): on a phone, the phone layouts upright, and the

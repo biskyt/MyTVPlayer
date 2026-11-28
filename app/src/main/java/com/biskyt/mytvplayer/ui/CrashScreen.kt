@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
@@ -19,6 +20,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.biskyt.mytvplayer.R
 import com.biskyt.mytvplayer.data.CrashLog
+import com.biskyt.mytvplayer.ui.common.BarsAndCutout
 import com.biskyt.mytvplayer.ui.common.Muted
 import com.biskyt.mytvplayer.ui.common.PillButton
 import com.biskyt.mytvplayer.ui.common.QrCode
@@ -39,7 +41,10 @@ fun CrashScreen(report: String, onContinue: (updating: Boolean) -> Unit) {
     // A block of lines per card: a few presses of the remote get through even a long report.
     val blocks = remember(report) { report.lines().filter { it.isNotBlank() }.chunked(10).map { it.joinToString("\n") } }
     Row(
-        Modifier.fillMaxSize().background(Palette.background).padding(horizontal = 72.dp, vertical = 36.dp),
+        Modifier.fillMaxSize().background(Palette.background)
+            // Clear of a phone's system bars and camera cutout (they show here, before the app decides).
+            .windowInsetsPadding(BarsAndCutout)
+            .padding(horizontal = 72.dp, vertical = 36.dp),
         horizontalArrangement = Arrangement.spacedBy(40.dp)
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(14.dp)) {

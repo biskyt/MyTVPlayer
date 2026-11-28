@@ -3,6 +3,10 @@
 Each version's section becomes its GitHub release notes, so it is written for the people using the app: plain
 English, one bullet of one sentence per change.
 
+## 1.43.0
+- On a phone or tablet, the status and navigation bars show on every screen except while watching.
+- A Full screen setting in Appearance hides them on every screen.
+
 ## 1.42.0
 - The app installs on Android 7.1 and later, so also on Fire TV with Fire OS 6.
 

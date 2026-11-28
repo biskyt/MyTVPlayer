@@ -4,12 +4,9 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -95,10 +92,8 @@ fun SyncToast(nav: Navigator, modifier: Modifier = Modifier, updates: StateFlow<
     val colour = if (text.failed) Palette.danger else LocalAccent.current.color
     val shape = RoundedCornerShape(14.dp)
     Column(
-        // Clear of a phone's navigation bar.
-        modifier.windowInsetsPadding(
-            WindowInsets.navigationBars
-        ).widthIn(max = 380.dp).fillMaxWidth().clip(shape).background(Palette.surfaceHigh).border(2.dp, colour, shape)
+        // Clear of a phone's navigation bar: the screen around it keeps clear of it (see AppRoot).
+        modifier.widthIn(max = 380.dp).fillMaxWidth().clip(shape).background(Palette.surfaceHigh).border(2.dp, colour, shape)
             .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
         Text(text.title, style = MaterialTheme.typography.titleSmall, color = colour, maxLines = 1, overflow = TextOverflow.Ellipsis)
