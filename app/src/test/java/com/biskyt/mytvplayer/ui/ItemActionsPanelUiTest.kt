@@ -14,6 +14,7 @@ import com.biskyt.mytvplayer.testutil.TestApp
 import com.biskyt.mytvplayer.testutil.createUiComposeRule
 import com.biskyt.mytvplayer.testutil.focusedText
 import com.biskyt.mytvplayer.testutil.idleFrames
+import com.biskyt.mytvplayer.testutil.press
 import com.biskyt.mytvplayer.testutil.sendKey
 import com.biskyt.mytvplayer.testutil.waitForFocus
 import com.biskyt.mytvplayer.ui.common.ItemAction
@@ -136,8 +137,8 @@ class ItemActionsPanelUiTest {
         val labels = mutableStateOf(listOf("Alpha", "Bravo"))
         show(labels, optionPlace(listOf("Alpha", "Bravo", "Charlie"), 2))
         compose.waitForFocus("Alpha")
-        press(KEYCODE_DPAD_DOWN)
-        press(KEYCODE_DPAD_UP)
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_UP)
         compose.waitForFocus("Alpha")
         labels.value = listOf("Alpha", "Bravo", "Charlie")
         compose.idleFrames()
@@ -149,7 +150,7 @@ class ItemActionsPanelUiTest {
         val labels = mutableStateOf(listOf("Alpha", "Bravo", "Charlie"))
         show(labels, optionPlace(listOf("Alpha", "Bravo", "Charlie"), 1))
         compose.waitForFocus("Bravo")
-        press(KEYCODE_DPAD_UP)
+        compose.press(KEYCODE_DPAD_UP)
         compose.waitForFocus("Alpha")
         // Alpha moves to row 1, where the focus was first put.
         labels.value = listOf("Extra") + labels.value
@@ -187,10 +188,5 @@ class ItemActionsPanelUiTest {
                 }
             }
         }
-    }
-
-    private fun press(code: Int) {
-        compose.sendKey(code, ACTION_DOWN)
-        compose.sendKey(code, ACTION_UP)
     }
 }

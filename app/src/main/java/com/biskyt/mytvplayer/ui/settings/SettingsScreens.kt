@@ -60,6 +60,7 @@ import com.biskyt.mytvplayer.ui.LocalNavigator
 import com.biskyt.mytvplayer.ui.Screen
 import com.biskyt.mytvplayer.ui.appViewModel
 import com.biskyt.mytvplayer.ui.common.CycleSettingRow
+import com.biskyt.mytvplayer.ui.common.LocalTouch
 import com.biskyt.mytvplayer.ui.common.Muted
 import com.biskyt.mytvplayer.ui.common.SettingRow
 import com.biskyt.mytvplayer.ui.common.Toggle
@@ -419,6 +420,12 @@ fun AppearanceScreen() {
         SettingRow(stringResource(R.string.settings_large_text), stringResource(R.string.settings_large_text_help), {
             vm.update { it.copy(largeText = !it.largeText) }
         }) { Toggle(s.largeText) }
+        // A phone or tablet only: a TV has no system bars to hide.
+        if (LocalTouch.current) {
+            SettingRow(stringResource(R.string.settings_full_screen), stringResource(R.string.settings_full_screen_help), {
+                vm.update { it.copy(fullScreen = !it.fullScreen) }
+            }) { Toggle(s.fullScreen) }
+        }
         // How bright the browsing screens' background is (see AmbientBackground), as MyTVLauncher's setting.
         val level = s.backdropLevel
         CycleSettingRow(

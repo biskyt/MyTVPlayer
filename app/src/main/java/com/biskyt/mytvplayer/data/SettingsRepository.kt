@@ -59,6 +59,11 @@ data class Settings(
     val lastChannelId: Long = 0,
     val accent: Int = AccentPalette.DEFAULT,
     val largeText: Boolean = false,
+    /**
+     * On a touch screen, the system bars hidden on every screen, not only while watching (the owner, 2026-11-28: off by
+     * default).
+     */
+    val fullScreen: Boolean = false,
     /** How bright the browsing screens' background is (see BackdropLevel and AmbientBackground). */
     val backdropLevel: Int = BackdropLevel.DEFAULT,
     /** Show in the top bar whether Android reports a VPN (see VpnMonitor). */
@@ -107,6 +112,7 @@ class SettingsRepository(private val context: Context) {
         val lastChannel = longPreferencesKey("last_channel")
         val accent = intPreferencesKey("accent")
         val largeText = booleanPreferencesKey("large_text")
+        val fullScreen = booleanPreferencesKey("full_screen")
         val backdrop = intPreferencesKey("backdrop_level")
         val warnVpn = booleanPreferencesKey("warn_vpn")
         val warnProxy = booleanPreferencesKey("warn_proxy")
@@ -174,6 +180,7 @@ class SettingsRepository(private val context: Context) {
             lastChannelId = valueOr(K.lastChannel, d.lastChannelId),
             accent = valueOr(K.accent, d.accent),
             largeText = valueOr(K.largeText, d.largeText),
+            fullScreen = valueOr(K.fullScreen, d.fullScreen),
             backdropLevel = BackdropLevel.valid(valueOr(K.backdrop, d.backdropLevel)),
             warnVpn = valueOr(K.warnVpn, d.warnVpn),
             warnProxy = valueOr(K.warnProxy, d.warnProxy),
@@ -212,6 +219,7 @@ class SettingsRepository(private val context: Context) {
             prefs[K.lastChannel] = s.lastChannelId
             prefs[K.accent] = s.accent
             prefs[K.largeText] = s.largeText
+            prefs[K.fullScreen] = s.fullScreen
             prefs[K.backdrop] = s.backdropLevel
             prefs[K.warnVpn] = s.warnVpn
             prefs[K.warnProxy] = s.warnProxy

@@ -45,10 +45,13 @@ import com.biskyt.mytvplayer.ui.common.displayLanguage
 import com.biskyt.mytvplayer.ui.common.focusedAt
 import com.biskyt.mytvplayer.ui.common.formatRange
 import com.biskyt.mytvplayer.ui.common.numberLabel
+import com.biskyt.mytvplayer.ui.common.optionLabels
 import com.biskyt.mytvplayer.ui.common.optionPlace
 import com.biskyt.mytvplayer.ui.common.perform
 import com.biskyt.mytvplayer.ui.common.rememberFirstFocus
+import com.biskyt.mytvplayer.ui.common.rememberOptionFocus
 import com.biskyt.mytvplayer.ui.common.rememberScheduleWithPast
+import com.biskyt.mytvplayer.ui.common.reveal
 import com.biskyt.mytvplayer.ui.live.ChannelInfoView
 import com.biskyt.mytvplayer.ui.theme.Palette
 import com.biskyt.mytvplayer.ui.theme.bd
@@ -105,20 +108,26 @@ fun PlayerSheet(sheet: PlaybackViewModel.Sheet, vm: PlaybackViewModel) {
     // More's own options: Picture (what it says now) and Stream info.
     val pictureLabel = stringResource(R.string.player_picture, stringResource(vm.picture.label))
     val streamInfoLabel = stringResource(R.string.player_stream_info)
-    // More's options, then its own (Picture, then Stream info), and the one to focus: the one used last (back from the
-    // panel it opened), else the first.
-    val actions = if (sheet == PlaybackViewModel.Sheet.MORE) vm.menuActions() else emptyList()
-    val labels = actions.map { it.takeUnless { a -> a is ItemAction.Heading }?.label } +
-        listOf(null, pictureLabel, streamInfoLabel) // the Playback heading (null), then its options
+    // More's options, then its own (Picture, then Stream info).
+    val more = sheet == PlaybackViewModel.Sheet.MORE
+    val actions = if (more) vm.menuActions() else emptyList()
+    val labels = optionLabels(actions) + listOf(null, pictureLabel, streamInfoLabel) // the Playback heading (null), then its options
     val pictureAt = labels.lastIndex - 1
     val streamInfoAt = labels.lastIndex
-    val focused = focusedAt(labels, vm.moreUsed)
-    // The list opens on it, so that it is there to take the focus.
-    val list = remember(sheet) { LazyListState(if (sheet == PlaybackViewModel.Sheet.MORE) moreRow(focused) else 0) }
+    // The list opens on the option to focus (the one used last, back from the panel it opened, else the first), so that
+    // it is there to take the focus.
+    val list = remember(sheet) { LazyListState(if (more) moreRow(focusedAt(labels, vm.moreUsed)) else 0) }
+    // As every options panel: the focus follows the option, as options load above it (see rememberOptionFocus).
+    val focus = if (more) {
+        rememberOptionFocus(labels, vm.moreUsed) { list.reveal(moreRow(it)) }
+    } else {
+        null
+    }
     // Back from a sheet that More opened goes back to More.
     BoardPanel(onDismiss = vm::sheetBack, dim = false, scroll = false) {
         // Again when More opens another sheet in its place.
-        val first = rememberFirstFocus(sheet)
+        // More's rows take the focus by its option (see focus above).
+        val first = if (more) Modifier else rememberFirstFocus(sheet)
         LazyColumn(Modifier.panelKeys(vm), list, verticalArrangement = Arrangement.spacedBy(BoardPanelGap)) {
             when (sheet) {
                 PlaybackViewModel.Sheet.AUDIO -> {
@@ -150,12 +159,13 @@ fun PlayerSheet(sheet: PlaybackViewModel.Sheet, vm: PlaybackViewModel) {
                     }
                 }
                 PlaybackViewModel.Sheet.MORE -> {
+                    val focus = checkNotNull(focus)
                     item { Header(vm.menuTitle() ?: stringResource(R.string.player_more), null) }
                     // Drawn as every options panel draws them (the series page's): headings, help lines, links.
                     itemsIndexed(actions) { i, a ->
-                        // A screen pushed over the player stops it while it's covered.
-                        ItemActionRow(a, if (i == focused) first else Modifier) {
+                        focus.ActionRow(labels, i, a) {
                             vm.moreUsed = optionPlace(labels, i)
+                            // A screen pushed over the player stops it while it's covered.
                             a.perform(nav, close, vm::beforeLeaving)
                         }
                     }
@@ -165,15 +175,19 @@ fun PlayerSheet(sheet: PlaybackViewModel.Sheet, vm: PlaybackViewModel) {
                         // What it flashes once pressed: the next mode.
                         val next = vm.picture.next
                         val nextLabel = stringResource(R.string.player_picture, stringResource(next.label))
-                        Choice(pictureLabel, false, if (focused == pictureAt) first else Modifier) {
-                            vm.picture = next
-                            vm.flash(nextLabel)
+                        focus.Row(labels, pictureAt) { requester, _ ->
+                            Choice(pictureLabel, false, requester) {
+                                vm.picture = next
+                                vm.flash(nextLabel)
+                            }
                         }
                     }
                     item {
-                        Choice(streamInfoLabel, false, if (focused == streamInfoAt) first else Modifier) {
-                            vm.moreUsed = optionPlace(labels, streamInfoAt)
-                            vm.sheet = PlaybackViewModel.Sheet.STREAM_INFO
+                        focus.Row(labels, streamInfoAt) { requester, _ ->
+                            Choice(streamInfoLabel, false, requester) {
+                                vm.moreUsed = optionPlace(labels, streamInfoAt)
+                                vm.sheet = PlaybackViewModel.Sheet.STREAM_INFO
+                            }
                         }
                     }
                     item { BoardPanelSubtitle(stringResource(R.string.player_audio_output, vm.audioLabel), Modifier.padding(top = 6.bd)) }

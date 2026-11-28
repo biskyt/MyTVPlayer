@@ -3,6 +3,14 @@
 Each version's section becomes its GitHub release notes, so it is written for the people using the app: plain
 English, one bullet of one sentence per change.
 
+## 1.43.0
+- On a phone or tablet, the status and navigation bars show on every screen except while watching.
+- A Full screen setting in Appearance hides them on every screen.
+- The player's More menu keeps the focus on its option as more options load.
+- Options panels keep the focus on a link as more options load.
+- Options panels keep the focus when an option loads late as a row of links.
+- Live TV leaves the focus in the categories when the channel list loads late.
+
 ## 1.42.0
 - The app installs on Android 7.1 and later, so also on Fire TV with Fire OS 6.
 

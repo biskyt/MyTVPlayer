@@ -1,5 +1,7 @@
 package com.biskyt.mytvplayer.ui
 
+import android.view.KeyEvent.KEYCODE_DPAD_DOWN
+import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
@@ -10,6 +12,7 @@ import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ApplicationProvider
 import com.biskyt.mytvplayer.data.ChannelFilter
 import com.biskyt.mytvplayer.data.db.CAT_LIVE
@@ -20,17 +23,21 @@ import com.biskyt.mytvplayer.testutil.TestApp
 import com.biskyt.mytvplayer.testutil.addHomeTv
 import com.biskyt.mytvplayer.testutil.createUiComposeRule
 import com.biskyt.mytvplayer.testutil.focusedText
+import com.biskyt.mytvplayer.testutil.press
 import com.biskyt.mytvplayer.testutil.screen
+import com.biskyt.mytvplayer.testutil.settle
 import com.biskyt.mytvplayer.testutil.waitAdvancingClock
 import com.biskyt.mytvplayer.testutil.waitForText
 import com.biskyt.mytvplayer.ui.common.CategoryColumn
 import com.biskyt.mytvplayer.ui.common.categoryEntries
+import com.biskyt.mytvplayer.ui.live.LiveViewModel
 import com.biskyt.mytvplayer.ui.theme.MyTvTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -80,9 +87,9 @@ class HideCategoryUiTest {
         compose.onNode(hasText("Hide category")).performSemanticsAction(SemanticsActions.OnClick)
     }
 
-    /** [hidden] has gone, and [label] is the category shown (in the column and above its list), with focus. */
-    private fun chosen(label: String, hidden: String, shownTwice: Boolean = true) = waitFor(
-        "hidden gone" to { compose.onAllNodes(hasText(label(hidden))).fetchSemanticsNodes().isEmpty() },
+    /** [hidden] (if any) has gone, and [label] is the category shown (in the column and above its list), with focus. */
+    private fun chosen(label: String, hidden: String?, shownTwice: Boolean = true) = waitFor(
+        "hidden gone" to { hidden == null || compose.onAllNodes(hasText(label(hidden))).fetchSemanticsNodes().isEmpty() },
         "'$label' chosen" to { compose.onAllNodes(hasText(label)).fetchSemanticsNodes().size >= if (shownTwice) 2 else 1 },
         "focused" to { compose.focusedText().contains(label) }
     )
@@ -105,6 +112,28 @@ class HideCategoryUiTest {
     fun `hiding the last category chooses the one before it`() {
         hide(shown.last())
         chosen(label(shown[shown.size - 2]), hidden = shown.last())
+    }
+
+    @Test
+    fun `a channel list that loads after the user moved to the categories leaves the focus there`() {
+        val navigator = navigators.new(Screen.Live(ChannelFilter.Category(shown.first())))
+        compose.setContent { MyTvTheme { NavHost(remember { navigator }) { ScreenContent(it) } } }
+        compose.waitAdvancingClock(stepMs = 50) { compose.focusedText().isNotEmpty() }
+        compose.press(KEYCODE_DPAD_LEFT)
+        compose.waitAdvancingClock(stepMs = 50) { compose.focusedText().contains(label(shown.first())) }
+        // As if the screen's first focus (once per visit) were still to come, on a channel of the next category: its
+        // list, which loads after the user moved, must not take the focus from the categories.
+        val next = runBlocking { app.container.db.channels().idsCategory(playlistId, shown[1], listOf(false)).first() }
+        val vm = ViewModelProvider(navigator.current)[LiveViewModel::class.java]
+        compose.runOnUiThread {
+            vm.focusStreamId = next
+            vm.restoreFocusPending = true
+        }
+        // The next category's list loads under the focus.
+        compose.press(KEYCODE_DPAD_DOWN)
+        chosen(label(shown[1]), hidden = null)
+        compose.settle()
+        assertTrue(compose.focusedText(), compose.focusedText().contains(label(shown[1])))
     }
 
     @Test
