@@ -22,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -190,10 +191,18 @@ fun BoardSection(text: String) = Text(
 
 /**
  * "Links", then a pill for each of [links] (its site's logo, or its name), as the boards draw them: each opens its page
- * here, or, where this device can't, shows it as a QR code. [modifier] (first focus) goes on the first.
+ * here, or, where this device can't, shows it as a QR code. [modifier] (first focus) goes on link [focusOn] (the first,
+ * if there are fewer), and [onLinkFocused] tells which link takes the focus.
  */
 @Composable
-fun BoardLinksRow(label: String, links: List<TitleLink>, modifier: Modifier = Modifier) {
+fun BoardLinksRow(
+    label: String,
+    links: List<TitleLink>,
+    modifier: Modifier = Modifier,
+    focusOn: Int = 0,
+    onLinkFocused: (Int) -> Unit = {}
+) {
+    val focusAt = focusOn.takeIf { it in links.indices } ?: 0
     val open = rememberLinkOpener()
     Row(
         Modifier.padding(horizontal = 14.bd, vertical = 4.bd),
@@ -203,7 +212,8 @@ fun BoardLinksRow(label: String, links: List<TitleLink>, modifier: Modifier = Mo
         Text(label, style = BoardOptionText.current, modifier = Modifier.weight(1f))
         links.forEachIndexed { i, link ->
             Box(Modifier.clip(PillShape).background(Palette.surfaceHigh)) {
-                AccentFillSurface({ open(link) }, PillShape, if (i == 0) modifier else Modifier) {
+                val focus = Modifier.onFocusChanged { if (it.isFocused) onLinkFocused(i) }
+                AccentFillSurface({ open(link) }, PillShape, focus.then(if (i == focusAt) modifier else Modifier)) {
                     val padding = Modifier.padding(horizontal = 14.bd, vertical = 8.bd)
                     linkLogo(link.name)?.let { SourceLogo(it, link.name, padding, height = LINK_LOGO) }
                         ?: Text(link.name, style = BoardOptionText.current, color = LocalContentColor.current, modifier = padding)
