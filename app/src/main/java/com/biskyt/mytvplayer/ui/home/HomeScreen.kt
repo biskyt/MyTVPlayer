@@ -512,7 +512,7 @@ private fun episodeMore(
         credits,
         finished = p.finished,
         started = p.started,
-        describe = { described?.let { open(TitlePanel.Describe(it)) } },
+        describe = { open(TitlePanel.Describe(described)) },
         showCast = { credits?.let { open(TitlePanel.EpisodeCast(episodeName(e, p.title), it)) } },
         download = { downloadEpisode(p.playlistId, series, p.itemId, tmdb) },
         // The panel closes, as the series page's does; the card changes once it is saved, else a message says so.

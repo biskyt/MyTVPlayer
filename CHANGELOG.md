@@ -3,6 +3,9 @@
 Each version's section becomes its GitHub release notes, so it is written for the people using the app: plain
 English, one bullet of one sentence per change.
 
+## 1.43.2
+- The app builds with no warnings, and nothing you see changes.
+
 ## 1.43.1
 - On a phone with the TV's layout, the status and navigation bars stay hidden.
 - The Full screen setting shows only with the phone and tablet layouts.
