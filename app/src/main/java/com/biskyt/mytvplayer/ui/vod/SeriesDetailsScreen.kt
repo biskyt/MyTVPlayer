@@ -574,7 +574,7 @@ private fun Episodes(
     /** Focus coming into the list goes to its first unplayed episode, or its first when all are watched. */
     entry: FocusRequester
 ) {
-    if (d.seasons.size > 1) {
+    if (d.seasons.isNotEmpty()) {
         // In by the glow's room, as the episode list is, so the numbers line up with the pills' text.
         LazyRow(Modifier.padding(start = GLOW_EDGE), horizontalArrangement = Arrangement.spacedBy(8.bd)) {
             items(d.seasons, key = { it.number }) { s ->

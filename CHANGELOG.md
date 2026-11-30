@@ -3,6 +3,11 @@
 Each version's section becomes its GitHub release notes, so it is written for the people using the app: plain
 English, one bullet of one sentence per change.
 
+## 1.43.3
+- On an unfolded phone held upright, the film and series pages give more room to the episodes and other details on the right.
+- On a phone, the text in the options and description panels is larger.
+- A series with one season shows its season button above the episodes.
+
 ## 1.43.2
 - The app builds with no warnings, and nothing you see changes.
 

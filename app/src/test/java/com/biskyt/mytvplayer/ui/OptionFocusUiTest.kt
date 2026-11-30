@@ -13,6 +13,7 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -133,6 +134,55 @@ class OptionFocusUiTest {
         compose.waitForText("Are you sure?")
         asking.value = false
         compose.waitForFocus("Charlie")
+    }
+
+    @Test
+    fun `while it is paused, options that load do not take the focus from another part of the panel`() {
+        val labels = mutableStateOf(listOf("Alpha", "Bravo"))
+        compose.setContent {
+            MyTvTheme {
+                val focus = rememberOptionFocus(null)
+                // The panel's own part beside its options, as MyPlexPlayer's recording options (the owner, 2026-11-29).
+                val inOther = remember { mutableStateOf(false) }
+                focus.Follow(labels.value, active = !inOther.value)
+                Column {
+                    labels.value.forEachIndexed { i, label ->
+                        focus.Row(labels.value, i) { requester, _ -> BoardOption(label, modifier = requester) {} }
+                    }
+                    BoardOption("Other", modifier = Modifier.onFocusChanged { inOther.value = it.isFocused }) {}
+                }
+            }
+        }
+        compose.waitForFocus("Alpha")
+        compose.onAllNodes(hasText("Other") and hasClickAction())[0].performSemanticsAction(SemanticsActions.RequestFocus)
+        compose.waitForFocus("Other")
+        labels.value = listOf("Extra", "Alpha", "Bravo")
+        compose.idleFrames()
+        assertEquals("Other", compose.focusedText())
+    }
+
+    @Test
+    fun `when the other part of the panel goes with the focus, the option followed takes it again`() {
+        val labels = listOf("Alpha", "Bravo")
+        val other = mutableStateOf(true)
+        compose.setContent {
+            MyTvTheme {
+                val focus = rememberOptionFocus(null)
+                val inOther = remember { mutableStateOf(false) }
+                focus.Follow(labels, active = !inOther.value)
+                Column {
+                    labels.forEachIndexed { i, label ->
+                        focus.Row(labels, i) { requester, _ -> BoardOption(label, modifier = requester) {} }
+                    }
+                    if (other.value) BoardOption("Other", modifier = Modifier.onFocusChanged { inOther.value = it.isFocused }) {}
+                }
+            }
+        }
+        compose.waitForFocus("Alpha")
+        compose.onAllNodes(hasText("Other") and hasClickAction())[0].performSemanticsAction(SemanticsActions.RequestFocus)
+        compose.waitForFocus("Other")
+        other.value = false
+        compose.waitForFocus("Alpha")
     }
 
     private fun show(actions: MutableState<List<ItemAction>>, used: OptionPlace?) {

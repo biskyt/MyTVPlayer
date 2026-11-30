@@ -135,6 +135,11 @@ class PhoneDetailPagesScreenshotTest {
     @Config(qualifiers = "w840dp-h720dp-xhdpi")
     fun `the series page unfolded`() = series("series-unfolded")
 
+    /** Unfolded and held upright: the episodes get more of the width (the owner, 2026-11-30). */
+    @Test
+    @Config(qualifiers = "w673dp-h841dp-xhdpi")
+    fun `the series page unfolded upright`() = series("series-unfolded-upright")
+
     private companion object {
         const val MIN = 60_000L
 

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -28,6 +29,7 @@ import com.biskyt.mytvplayer.ui.common.LocalBarsHidden
 import com.biskyt.mytvplayer.ui.common.PanelWindow
 import com.biskyt.mytvplayer.ui.common.ignoreHeldButtons
 import com.biskyt.mytvplayer.ui.common.onPlainTap
+import com.biskyt.mytvplayer.ui.theme.LocalPhonePanel
 import com.biskyt.mytvplayer.ui.theme.Palette
 
 /**
@@ -64,7 +66,8 @@ fun PhoneSheet(onDismiss: () -> Unit, dim: Boolean = true, content: @Composable 
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Box(Modifier.padding(bottom = 10.dp).size(40.dp, 5.dp).clip(RoundedCornerShape(3.dp)).background(Palette.track))
-                Box(Modifier.fillMaxWidth()) { content() }
+                // Its text a step larger than on a TV (see LocalPhonePanel).
+                Box(Modifier.fillMaxWidth()) { CompositionLocalProvider(LocalPhonePanel provides true, content = content) }
             }
         }
     }
