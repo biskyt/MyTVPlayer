@@ -43,18 +43,19 @@ class BufferBytesTest {
     @Test
     fun `on a device, the limit follows Android's free memory`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
+        val heap = 1_024 * mb // fixed: the test JVM's own free heap changes with the tests that run beside it
         val activities = shadowOf(context.getSystemService(ActivityManager::class.java))
         activities.setMemoryInfo(ActivityManager.MemoryInfo().apply { availMem = 40 * mb })
-        assertEquals(normal, BufferBytes.limit(context, normal))
+        assertEquals(normal, BufferBytes.limit(context, normal, heap))
         activities.setMemoryInfo(ActivityManager.MemoryInfo().apply { availMem = 400 * mb })
-        assertTrue(BufferBytes.limit(context, normal) > normal)
+        assertTrue(BufferBytes.limit(context, normal, heap) > normal)
         activities.setMemoryInfo(
             ActivityManager.MemoryInfo().apply {
                 availMem = 400 * mb
                 lowMemory = true
             }
         )
-        assertEquals(normal, BufferBytes.limit(context, normal))
+        assertEquals(normal, BufferBytes.limit(context, normal, heap))
     }
 
     private fun limit(free: Long, heap: Long) = BufferBytes.limit(normal, free, heap, lowMemory = false)

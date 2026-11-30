@@ -11,7 +11,7 @@ import androidx.media3.exoplayer.DefaultLoadControl
  * it needs to, to ensure it doesn't slow the device down. But it can use more if there is plenty available."
  *
  * - The Buffer setting gives the least, and Small keeps it (PlaybackEngine). A device with little free memory gets
- *   only this, as before 1.44.0.
+ *   only this, as before the memory-based limit.
  * - When more is free, the limit is a quarter of the device's free memory or a quarter of the app's free heap,
  *   whichever is less, and never more than media3's own default ([MOST_BYTES]). The player keeps its buffer on the
  *   app's heap, with the pictures and the lists.
@@ -34,11 +34,12 @@ internal object BufferBytes {
         return maxOf(least.toLong(), minOf(share, MOST_BYTES.toLong())).toInt()
     }
 
-    /** The limit on this device now, at least [least]. */
-    fun limit(context: Context, least: Int): Int {
+    /** The limit on this device now, at least [least], with [heapBytes] of the app's heap free. */
+    fun limit(context: Context, least: Int, heapBytes: Long = freeHeap()): Int {
         val activities = context.getSystemService(ActivityManager::class.java) ?: return least
         val memory = ActivityManager.MemoryInfo().also(activities::getMemoryInfo)
-        val heap = Runtime.getRuntime().run { maxMemory() - (totalMemory() - freeMemory()) }
-        return limit(least, memory.availMem, heap, memory.lowMemory)
+        return limit(least, memory.availMem, heapBytes, memory.lowMemory)
     }
+
+    private fun freeHeap() = Runtime.getRuntime().run { maxMemory() - (totalMemory() - freeMemory()) }
 }
