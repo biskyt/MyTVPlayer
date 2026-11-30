@@ -64,7 +64,7 @@ class SingleSeasonUiTest {
     fun `on a TV, the one season's button shows`() = showsSeasonButton()
 
     @Test
-    @Config(qualifiers = "w390dp-h844dp-xxhdpi")
+    @Config(qualifiers = "+w390dp-h844dp-xxhdpi")
     fun `on a phone, the one season's chip shows`() {
         shadowOf(app.packageManager).setSystemFeature(PackageManager.FEATURE_TOUCHSCREEN, true)
         autoFindsTv = { false } // the phone layout (TestApp sets the TV's)

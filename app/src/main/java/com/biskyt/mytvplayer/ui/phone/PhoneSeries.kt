@@ -134,8 +134,8 @@ private fun SeriesButtons(
 }
 
 /**
- * The episodes, or why there are none yet: the seasons as chips (when there is more than one), then [season]'s
- * episodes. The page scrolls to [target] once, as it opens.
+ * The episodes, or why there are none yet: the seasons as chips, then [season]'s episodes. The page scrolls to
+ * [target] once, as it opens.
  */
 @Composable
 @Suppress("LongParameterList") // the page's state, passed down rather than read again
