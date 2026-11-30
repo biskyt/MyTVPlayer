@@ -521,15 +521,16 @@ class PlaybackEngine(
     }.setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON).setEnableDecoderFallback(true)
 
     private fun loadControl(size: BufferSize): DefaultLoadControl {
-        // Byte caps matter on low-RAM boxes: high-bitrate streams would otherwise fill memory before the time limit.
+        // Small keeps its bytes. The others' bytes are the least: more when plenty of memory is free (BufferBytes).
         val (minMs, maxMs, bytes) = when (size) {
             BufferSize.SMALL -> Triple(8_000, 20_000, 8 * MB)
             BufferSize.NORMAL -> Triple(15_000, 30_000, 16 * MB)
             BufferSize.LARGE -> Triple(30_000, 60_000, 32 * MB)
         }
+        // After a pause to load, wait for 5 s ahead, so that the next pause does not come soon.
         return DefaultLoadControl.Builder()
-            .setBufferDurationsMs(minMs, maxMs, 1_500, 3_000)
-            .setTargetBufferBytes(bytes)
+            .setBufferDurationsMs(minMs, maxMs, 1_500, 5_000)
+            .setTargetBufferBytes(if (size == BufferSize.SMALL) bytes else BufferBytes.limit(context, bytes))
             .setPrioritizeTimeOverSizeThresholds(false)
             .build()
     }

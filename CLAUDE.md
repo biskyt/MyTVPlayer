@@ -194,6 +194,9 @@ See also:
 
 ## Product decisions from the owner
 These are built in already. Keep them when changing the areas they cover.
+- **Memory** (the owner, 2026-11-30): "I don't want MyTVPlayer to use more memory than it needs to, to ensure it
+  doesn't slow the device down. But it can use more if there is plenty available." The player's byte limit follows
+  the free memory and the app's free heap for this reason (`player/BufferBytes.kt`).
 - **Audio passthrough** (Dolby Atmos and other surround formats go to the soundbar or TV) is on by default, with a
   setting to turn it off.
 - **Subtitles** default to forced subtitles only, in the system language. Settings choose the default language or

@@ -39,7 +39,7 @@ import org.robolectric.annotation.Config
 
 /** Live TV on a phone and on an unfolded foldable (the owner, 2026-11-25), recorded to look at. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = TestApp::class, qualifiers = "w390dp-h844dp-xxhdpi")
+@Config(sdk = [34], application = TestApp::class, qualifiers = "+w390dp-h844dp-xxhdpi")
 class PhoneLiveScreenshotTest {
     @get:Rule val compose = createUiComposeRule()
 
@@ -83,7 +83,7 @@ class PhoneLiveScreenshotTest {
     }
 
     @Test
-    @Config(qualifiers = "w840dp-h720dp-xhdpi")
+    @Config(qualifiers = "+w840dp-h720dp-xhdpi")
     fun `the channel list on an unfolded foldable`() {
         start()
         compose.onRoot().captureRoboImage("screenshots/phone-live-unfolded.png")

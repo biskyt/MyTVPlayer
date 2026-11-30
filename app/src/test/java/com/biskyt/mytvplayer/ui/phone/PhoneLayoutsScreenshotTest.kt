@@ -40,7 +40,7 @@ import org.robolectric.annotation.Config
 
 /** Home and Movies on a phone held upright and on an unfolded foldable, recorded to look at. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = TestApp::class, qualifiers = "w390dp-h844dp-xxhdpi")
+@Config(sdk = [34], application = TestApp::class, qualifiers = "+w390dp-h844dp-xxhdpi")
 class PhoneLayoutsScreenshotTest {
     @get:Rule val compose = createUiComposeRule<ComponentActivity>()
 
@@ -74,14 +74,14 @@ class PhoneLayoutsScreenshotTest {
     fun `home on a phone`() = home("screenshots/phone-home.png")
 
     @Test
-    @Config(qualifiers = "w840dp-h720dp-xhdpi")
+    @Config(qualifiers = "+w840dp-h720dp-xhdpi")
     fun `home unfolded`() = home("screenshots/unfolded-home.png")
 
     @Test
     fun `movies on a phone`() = movies("screenshots/phone-movies.png")
 
     @Test
-    @Config(qualifiers = "w840dp-h720dp-xhdpi")
+    @Config(qualifiers = "+w840dp-h720dp-xhdpi")
     fun `movies unfolded`() = movies("screenshots/unfolded-movies.png")
 
     private fun home(file: String) {

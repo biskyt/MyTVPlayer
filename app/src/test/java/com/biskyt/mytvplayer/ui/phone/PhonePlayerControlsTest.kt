@@ -39,7 +39,7 @@ import org.robolectric.annotation.Config
 
 /** The player's touch controls on a phone held sideways (the owner, 2026-11-25): screenshots to look at. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = TestApp::class, qualifiers = "w844dp-h390dp-xxhdpi")
+@Config(sdk = [34], application = TestApp::class, qualifiers = "+w844dp-h390dp-xxhdpi")
 class PhonePlayerControlsTest {
     @get:Rule val compose = createUiComposeRule()
 

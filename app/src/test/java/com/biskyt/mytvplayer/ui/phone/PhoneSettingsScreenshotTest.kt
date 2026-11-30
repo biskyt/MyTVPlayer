@@ -35,7 +35,7 @@ import org.robolectric.annotation.Config
 
 /** The settings pages on a phone held upright and on an unfolded foldable, recorded to look at. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = TestApp::class, qualifiers = "w390dp-h844dp-xxhdpi")
+@Config(sdk = [34], application = TestApp::class, qualifiers = "+w390dp-h844dp-xxhdpi")
 class PhoneSettingsScreenshotTest {
     @get:Rule val compose = createUiComposeRule<ComponentActivity>()
 
@@ -90,7 +90,7 @@ class PhoneSettingsScreenshotTest {
     fun `the settings pages on a phone`() = pages("phone")
 
     @Test
-    @Config(qualifiers = "w840dp-h720dp-xhdpi")
+    @Config(qualifiers = "+w840dp-h720dp-xhdpi")
     fun `the settings pages unfolded`() = pages("unfolded")
 
     private companion object {

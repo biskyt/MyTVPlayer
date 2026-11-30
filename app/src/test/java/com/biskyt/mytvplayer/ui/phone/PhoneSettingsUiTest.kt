@@ -46,7 +46,7 @@ import org.robolectric.annotation.Config
 
 /** The settings pages on a phone (the owner, 2026-11-25): a back arrow, boxes one under the other, lists for a finger. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = TestApp::class, qualifiers = "w390dp-h844dp-xxhdpi")
+@Config(sdk = [34], application = TestApp::class, qualifiers = "+w390dp-h844dp-xxhdpi")
 class PhoneSettingsUiTest {
     @get:Rule val compose = createUiComposeRule()
 

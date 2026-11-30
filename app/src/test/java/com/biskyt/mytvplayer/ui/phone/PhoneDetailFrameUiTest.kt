@@ -36,7 +36,7 @@ import org.robolectric.annotation.Config
 
 /** A film's and a series' page on a phone (the owner, 2026-11-25): the tabs, and no empty space for a missing backdrop. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = TestApp::class, qualifiers = "w390dp-h844dp-xxhdpi")
+@Config(sdk = [34], application = TestApp::class, qualifiers = "+w390dp-h844dp-xxhdpi")
 class PhoneDetailFrameUiTest {
     @get:Rule val compose = createUiComposeRule()
 

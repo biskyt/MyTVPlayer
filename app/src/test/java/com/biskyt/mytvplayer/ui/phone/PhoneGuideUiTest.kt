@@ -43,7 +43,7 @@ import org.robolectric.annotation.Config
 
 /** The TV guide on a phone (the owner, 2026-11-26: "All screens should have a phone layout"). */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = TestApp::class, qualifiers = "w390dp-h844dp-xxhdpi")
+@Config(sdk = [34], application = TestApp::class, qualifiers = "+w390dp-h844dp-xxhdpi")
 class PhoneGuideUiTest {
     @get:Rule val compose = createUiComposeRule()
 
