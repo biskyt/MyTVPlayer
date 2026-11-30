@@ -182,13 +182,16 @@ class OptionFocus internal constructor(place: OptionPlace?) {
      * Each time the options' [labels] (see [optionLabels]) change (some are read later, such as TMDB's), the row of the
      * option followed takes the focus: the focus stays on it, and a late option does not take it. On a TV only.
      * [reveal] brings a row on screen before it takes the focus (a lazy list's row has nothing to focus until then).
+     * While [active] is false (the focus is in another part of the panel), the option followed is kept up to date, but
+     * the focus does not move. When it is true again, the focus moves only if no row has it: when the other part went
+     * and took the focus with it, or an option was chosen meanwhile. A move of the user's own into a row is kept.
      */
     @Composable
-    fun Follow(labels: List<String?>, reveal: suspend (Int) -> Unit = {}) {
+    fun Follow(labels: List<String?>, active: Boolean = true, reveal: suspend (Int) -> Unit = {}) {
         val tv = LocalFormFactor.current.isTv
         val show by rememberUpdatedState(reveal)
         // Again once an option is chosen (see choose), also when the labels stay the same.
-        LaunchedEffect(labels, tv, chosen) { if (tv) focus(labels) { show(it) } else moving = false }
+        LaunchedEffect(labels, tv, chosen, active) { if (tv) focus(labels, move = active) { show(it) } else moving = false }
     }
 
     /**
@@ -276,7 +279,7 @@ class OptionFocus internal constructor(place: OptionPlace?) {
     }
 
     /** Focuses the row of the option followed in [labels], once the options change; [reveal] brings it on screen. */
-    private suspend fun focus(labels: List<String?>, reveal: suspend (Int) -> Unit = {}) {
+    private suspend fun focus(labels: List<String?>, move: Boolean, reveal: suspend (Int) -> Unit) {
         val i = followedRow(labels)
         try {
             if (i < 0) return
@@ -291,7 +294,8 @@ class OptionFocus internal constructor(place: OptionPlace?) {
                 seen && renamed(labels, followed, now) -> place = now
             }
             // Its row still has the focus: the focus stays where it is (on a row of links, perhaps not on the first).
-            if (i == focused) return
+            // Paused (see Follow): the focus is in another part of the panel.
+            if (i == focused || !move) return
             // The panel's own move. The window may not be ready for it yet as the panel opens.
             moving = true
             reveal(i)

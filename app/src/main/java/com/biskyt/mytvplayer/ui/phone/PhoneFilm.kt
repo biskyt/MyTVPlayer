@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -45,6 +46,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
@@ -134,15 +136,19 @@ internal fun PhoneDetailLayout(
 ) = PhoneTabFrame(tab) {
     val page = Modifier.fillMaxSize().background(Palette.background)
     if (LocalFormFactor.current == FormFactor.UNFOLDED) {
-        Row(page) {
-            Column(
-                Modifier.width(UNFOLDED_LEFT).fillMaxHeight().verticalScroll(rememberScrollState()).padding(bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(PANE_GAP)
-            ) { left() }
-            Column(
-                Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(top = 24.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(PANE_GAP)
-            ) { right(true) }
+        BoxWithConstraints(page) {
+            val leftWidth = unfoldedLeftWidth(maxWidth, maxHeight)
+            Row(Modifier.fillMaxSize()) {
+                Column(
+                    Modifier.width(leftWidth).fillMaxHeight().verticalScroll(rememberScrollState())
+                        .padding(bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(PANE_GAP)
+                ) { left() }
+                Column(
+                    Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(top = 24.dp, bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(PANE_GAP)
+                ) { right(true) }
+            }
         }
     } else {
         Column(page.verticalScroll(rememberScrollState()).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(PANE_GAP)) {
@@ -394,6 +400,16 @@ private fun PhoneCastRow(cast: List<CastMember>, open: (CastMember) -> Unit) {
 
 private val PANE_GAP = 12.dp
 private val UNFOLDED_LEFT = 380.dp
+
+/**
+ * The left pane's width on an unfolded screen [width] wide and [height] high: [UNFOLDED_LEFT] on its side. Held
+ * upright, a share of the width, no more than that, so that the right pane (a series' episodes) has the room
+ * (the owner, 2026-11-30).
+ */
+internal fun unfoldedLeftWidth(width: Dp, height: Dp): Dp =
+    if (width < height) (width * UPRIGHT_LEFT_SHARE).coerceAtMost(UNFOLDED_LEFT) else UNFOLDED_LEFT
+
+private const val UPRIGHT_LEFT_SHARE = 0.45f
 private val BACKDROP_HEIGHT = 230.dp
 private val POSTER_WIDTH = 104.dp
 
