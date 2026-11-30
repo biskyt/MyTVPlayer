@@ -39,7 +39,7 @@ import org.robolectric.annotation.Config
 
 /** Search, the TV guide, catch-up and the pages fed from TMDB on a phone held upright and unfolded, recorded to look at. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = TestApp::class, qualifiers = "w390dp-h844dp-xxhdpi")
+@Config(sdk = [34], application = TestApp::class, qualifiers = "+w390dp-h844dp-xxhdpi")
 class PhoneScreensScreenshotTest {
     @get:Rule val compose = createUiComposeRule<ComponentActivity>()
 
@@ -104,7 +104,7 @@ class PhoneScreensScreenshotTest {
     fun `the pages on a phone`() = pages("phone")
 
     @Test
-    @Config(qualifiers = "w840dp-h720dp-xhdpi")
+    @Config(qualifiers = "+w840dp-h720dp-xhdpi")
     fun `the pages unfolded`() = pages("unfolded")
 
     private companion object {

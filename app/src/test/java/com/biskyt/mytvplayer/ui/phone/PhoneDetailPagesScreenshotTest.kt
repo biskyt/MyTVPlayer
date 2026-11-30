@@ -54,7 +54,7 @@ import org.robolectric.annotation.Config
  */
 @OptIn(ExperimentalRoborazziApi::class)
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = TestApp::class, qualifiers = "w390dp-h844dp-xxhdpi")
+@Config(sdk = [34], application = TestApp::class, qualifiers = "+w390dp-h844dp-xxhdpi")
 class PhoneDetailPagesScreenshotTest {
     @get:Rule val compose = createUiComposeRule()
 
@@ -128,16 +128,16 @@ class PhoneDetailPagesScreenshotTest {
     fun `the series page on a phone`() = series("series-phone")
 
     @Test
-    @Config(qualifiers = "w840dp-h720dp-xhdpi")
+    @Config(qualifiers = "+w840dp-h720dp-xhdpi")
     fun `the film page unfolded`() = film("film-unfolded")
 
     @Test
-    @Config(qualifiers = "w840dp-h720dp-xhdpi")
+    @Config(qualifiers = "+w840dp-h720dp-xhdpi")
     fun `the series page unfolded`() = series("series-unfolded")
 
     /** Unfolded and held upright: the episodes get more of the width (the owner, 2026-11-30). */
     @Test
-    @Config(qualifiers = "w673dp-h841dp-xhdpi")
+    @Config(qualifiers = "+w673dp-h841dp-xhdpi")
     fun `the series page unfolded upright`() = series("series-unfolded-upright")
 
     private companion object {

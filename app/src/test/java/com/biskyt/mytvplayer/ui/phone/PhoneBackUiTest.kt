@@ -33,7 +33,7 @@ import org.robolectric.annotation.Config
 
 /** The back arrow on the phone's film and series pages (from MyPlexPlayer's review, 2026-11-25). */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = TestApp::class, qualifiers = "w390dp-h844dp-xxhdpi")
+@Config(sdk = [34], application = TestApp::class, qualifiers = "+w390dp-h844dp-xxhdpi")
 class PhoneBackUiTest {
     @get:Rule val compose = createUiComposeRule()
 

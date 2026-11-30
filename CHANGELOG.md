@@ -3,6 +3,10 @@
 Each version's section becomes its GitHub release notes, so it is written for the people using the app: plain
 English, one bullet of one sentence per change.
 
+## 1.44.0
+- When the device has plenty of free memory, the player can load more ahead.
+- After a pause to load, the player loads 5 seconds ahead before it plays again.
+
 ## 1.43.3
 - On an unfolded phone held upright, the film and series pages give more room to the episodes and other details on the right.
 - On a phone, the text in the options and description panels is larger.

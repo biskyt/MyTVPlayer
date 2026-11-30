@@ -48,7 +48,7 @@ import org.robolectric.annotation.Config
  * a phone layout"): a tap plays or opens, and the pages under a tab have a back button.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = TestApp::class, qualifiers = "w390dp-h844dp-xxhdpi")
+@Config(sdk = [34], application = TestApp::class, qualifiers = "+w390dp-h844dp-xxhdpi")
 class PhoneScreensUiTest {
     @get:Rule val compose = createUiComposeRule()
 

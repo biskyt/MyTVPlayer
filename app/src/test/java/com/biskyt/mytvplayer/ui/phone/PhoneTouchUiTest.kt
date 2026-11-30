@@ -43,7 +43,7 @@ import org.robolectric.annotation.Config
 
 /** Touch on the phone layouts (the owner, 2026-11-25): what a long press does, and rows that share a channel. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = TestApp::class, qualifiers = "w390dp-h844dp-xxhdpi")
+@Config(sdk = [34], application = TestApp::class, qualifiers = "+w390dp-h844dp-xxhdpi")
 class PhoneTouchUiTest {
     @get:Rule val compose = createUiComposeRule()
 

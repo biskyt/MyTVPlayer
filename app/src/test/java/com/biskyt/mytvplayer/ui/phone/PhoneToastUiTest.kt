@@ -26,7 +26,7 @@ import org.robolectric.annotation.Config
 
 /** A message in the corner of a phone's screen stays clear of the tab bar along the bottom (the owner, 2026-11-25). */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = TestApp::class, qualifiers = "w390dp-h844dp-xxhdpi")
+@Config(sdk = [34], application = TestApp::class, qualifiers = "+w390dp-h844dp-xxhdpi")
 class PhoneToastUiTest {
     @get:Rule val compose = createUiComposeRule<ComponentActivity>()
 
