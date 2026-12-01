@@ -17,10 +17,10 @@ import java.text.DecimalFormatSymbols
 import java.util.Locale
 
 /**
- * The lines of the Stream info panel: the stream's address, its video and audio, the download speed, the video decoder
- * and its dropped frames, the audio output and the buffer. It helps to find why a stream plays badly or not at all.
- * All of it is what the player knows already: nothing more is asked of the stream. The codec names and units are
- * technical, so they are not translated.
+ * The lines of the Stream info panel: the stream's address, its video and audio, the download speed now and on
+ * average, the video decoder and its dropped frames, the audio output and the buffer. It helps to find why a stream
+ * plays badly or not at all. All of it is what the player knows already: nothing more is asked of the stream. The
+ * codec names and units are technical, so they are not translated.
  */
 fun streamInfo(engine: PlaybackEngine, audioOutput: String): List<String> {
     val player = engine.player
@@ -29,7 +29,8 @@ fun streamInfo(engine: PlaybackEngine, audioOutput: String): List<String> {
         appString(R.string.player_info_address, engine.currentUrl?.let(::displayAddress) ?: unknown),
         appString(R.string.player_info_video, player.videoFormat?.let(::videoDetails) ?: unknown),
         appString(R.string.player_info_audio, player.audioFormat?.let(::audioDetails) ?: unknown),
-        appString(R.string.player_info_download, engine.downloadBps.takeIf { it > 0 }?.let(::rate) ?: unknown),
+        appString(R.string.player_info_download, engine.downloadRate.recentBps()?.let(::rate) ?: unknown),
+        appString(R.string.player_info_download_average, engine.downloadRate.averageBps()?.let(::rate) ?: unknown),
         engine.videoDecoder?.let { appString(R.string.player_info_decoder, it) },
         player.videoDecoderCounters?.let { appString(R.string.player_info_dropped, it.droppedBufferCount) },
         appString(R.string.player_audio_output, audioOutput.ifEmpty { unknown }),

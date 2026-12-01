@@ -200,10 +200,16 @@ fun PlayerSheet(sheet: PlaybackViewModel.Sheet, vm: PlaybackViewModel) {
                     // Focusable, so the remote's keys (Back, play/pause) reach the panel. Long addresses wrap.
                     item {
                         // Read again each second while open: the buffer and the formats change as the stream plays.
+                        // The download speed is counted only while the panel is open.
                         val lines by produceState(streamInfo(engine, vm.audioLabel), engine) {
-                            while (true) {
-                                delay(INFO_REFRESH_MS)
-                                value = streamInfo(engine, vm.audioLabel)
+                            engine.downloadRate.start()
+                            try {
+                                while (true) {
+                                    delay(INFO_REFRESH_MS)
+                                    value = streamInfo(engine, vm.audioLabel)
+                                }
+                            } finally {
+                                engine.downloadRate.stop()
                             }
                         }
                         Column(first.focusable(), verticalArrangement = Arrangement.spacedBy(6.bd)) {
