@@ -86,10 +86,6 @@ class PlaybackEngine(
         override fun onLoadCompleted(eventTime: AnalyticsListener.EventTime, info: LoadEventInfo, data: MediaLoadData) =
             note(info, empty = info.bytesLoaded == 0L)
 
-        override fun onBandwidthEstimate(eventTime: AnalyticsListener.EventTime, loadMs: Int, bytes: Long, bitrateEstimate: Long) {
-            downloadBps = bitrateEstimate
-        }
-
         override fun onVideoDecoderInitialized(
             eventTime: AnalyticsListener.EventTime,
             name: String,
@@ -118,9 +114,8 @@ class PlaybackEngine(
         }
     }
 
-    /** The player's estimate of the download speed, in bits a second (0 until its first estimate): for Stream info. */
-    @Volatile var downloadBps = 0L
-        private set
+    /** The stream's download speed, counted only while Stream info is open (see [DownloadRate]). */
+    val downloadRate = DownloadRate()
 
     /** The name of the video decoder in use ("c2.amlogic.avc.decoder"), once one has started: for Stream info. */
     @Volatile var videoDecoder: String? = null
@@ -135,6 +130,7 @@ class PlaybackEngine(
     // OkHttp follows redirects between http and https by itself.
     private val http = OkHttpDataSource.Factory { request -> client.newCall(request) }
         .setUserAgent(USER_AGENT)
+        .setTransferListener(downloadRate)
 
     val player: ExoPlayer = ExoPlayer.Builder(context, renderersFactory())
         .setLoadControl(loadControl(settings.bufferSize))
@@ -346,6 +342,7 @@ class PlaybackEngine(
         rebufferMs: Long = if (live) REBUFFER_MS else ON_DEMAND_REBUFFER_MS,
     ) {
         stalls.newStream()
+        if (downloadRate.on) downloadRate.start() // a new stream's speed, while Stream info stays open
         streamFirstPictureMs = firstPictureMs
         stalls.startMs = firstPictureMs
         stalls.rebufferMs = rebufferMs

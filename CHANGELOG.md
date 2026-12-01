@@ -3,6 +3,10 @@
 Each version's section becomes its GitHub release notes, so it is written for the people using the app: plain
 English, one bullet of one sentence per change.
 
+## 1.45.0
+- Stream info shows the recent download speed, and updates it each second.
+- Stream info also shows the average download speed since it opened.
+
 ## 1.44.0
 - When the device has plenty of free memory, the player can load more ahead.
 - After a pause to load, the player loads 5 seconds ahead before it plays again.

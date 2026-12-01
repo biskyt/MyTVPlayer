@@ -22,6 +22,7 @@ import com.biskyt.mytvplayer.ui.theme.MyTvTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -85,9 +86,14 @@ class StreamDiagnosticsUiTest {
         compose.waitForText(appString(R.string.player_stream_info))
         compose.onAllNodes(hasText(appString(R.string.player_stream_info)))[0].performClick()
         compose.waitForText(appString(R.string.player_info_address, provider.url + "movie/•••/•••/501.mkv"))
+        // The download speed is counted only while the panel is open (the owner, 2026-12-01).
+        val download = vm.engine!!.downloadRate
+        assertTrue(download.on)
+        compose.waitForText(appString(R.string.player_info_download_average, appString(R.string.player_info_unknown)))
         // Back goes back to More, on Stream info (the owner, 2026-11-26).
         compose.backOnPanel()
         compose.waitAdvancingClock { vm.sheet == PlaybackViewModel.Sheet.MORE }
         compose.waitForFocus(appString(R.string.player_stream_info))
+        assertFalse(download.on)
     }
 }
