@@ -49,19 +49,62 @@ class ChannelMatchingTest {
     private val matcher = ChannelMatcher(candidates)
 
     @Test
-    fun `of guides that both match a channel well, the guide ranked first wins`() {
-        // Guide 1 (the provider's) has the channel's id; guide 2 has its exact name.
+    fun `the best score wins over the order of the guides`() {
+        // Guide 1 (the provider's) has the channel's id (100 %); guide 2, ranked first, has its exact name (97 %).
         val both = listOf(candidate("kite.uk", "Kite Kids TV", source = 1), candidate("kite2.uk", "Kite Kids", source = 2))
-        assertEquals(1L, ChannelMatcher(both).autoMatch("Kite Kids", "kite.uk")!!.candidate.sourceId)
         val guide2First = ChannelMatcher(both) { if (it == 2L) 0 else 1 }
-        assertEquals(2L, guide2First.autoMatch("Kite Kids", "kite.uk")!!.candidate.sourceId)
+        assertEquals(1L, guide2First.autoMatch("Kite Kids", "kite.uk")!!.candidate.sourceId)
+        assertEquals(1L, guide2First.suggestions("Kite Kids", "kite.uk").first().candidate.sourceId)
     }
 
     @Test
-    fun `a poor match from the guide ranked first does not win over a good one from another guide`() {
-        val both = listOf(candidate("kite.uk", "Kite Kids", source = 1), candidate("docplanet.uk", "Doc Planet", source = 2))
+    fun `of equal scores, the guide ranked first wins, and its match is the first choice`() {
+        val both = listOf(candidate("kite.uk", "Kite Kids", source = 1), candidate("kite2.uk", "Kite Kids", source = 2))
         val guide2First = ChannelMatcher(both) { if (it == 2L) 0 else 1 }
-        assertEquals(1L, guide2First.autoMatch("Kite Kids", null)!!.candidate.sourceId)
+        assertEquals(2L, guide2First.autoMatch("Kite Kids", null)!!.candidate.sourceId)
+        assertEquals(listOf(2L, 1L), guide2First.suggestions("Kite Kids", null).map { it.candidate.sourceId })
+        val guide1First = ChannelMatcher(both) { if (it == 1L) 0 else 1 }
+        assertEquals(1L, guide1First.autoMatch("Kite Kids", null)!!.candidate.sourceId)
+    }
+
+    @Test
+    fun `a name's country prefix lowers a country guide of another country`() {
+        // As "USA: COMEDY CENTRAL [720p]" with the UK guide ranked first (the owner, 2026-12-01).
+        fun comedy(source: Long, country: String?) =
+            EpgCandidate(source, "comedy$source", "Comedy Central", ChannelNames.normalize("Comedy Central"), country)
+        val guides = listOf(comedy(1, "gb"), comedy(2, "us"), comedy(3, null))
+        val ukFirst = ChannelMatcher(guides) { (it - 1).toInt() }
+        assertEquals(2L, ukFirst.autoMatch("USA: COMEDY CENTRAL [720p]", null)!!.candidate.sourceId)
+        assertEquals(1L, ukFirst.autoMatch("UK: COMEDY CENTRAL", null)!!.candidate.sourceId)
+        // With no country in the name, the order decides.
+        assertEquals(1L, ukFirst.autoMatch("Comedy Central", null)!!.candidate.sourceId)
+        // A guide of no one country (the provider's) is not lowered.
+        val ukOrProvider = ChannelMatcher(listOf(comedy(1, "gb"), comedy(3, null))) { if (it == 1L) 0 else 1 }
+        assertEquals(3L, ukOrProvider.autoMatch("USA: COMEDY CENTRAL", null)!!.candidate.sourceId)
+        // The channel's own guide id is not lowered: the provider named that guide channel.
+        val withId = ChannelMatcher(guides) { (it - 1).toInt() }
+        assertEquals(1L, withId.autoMatch("USA: COMEDY CENTRAL", "comedy1")!!.candidate.sourceId)
+        // Still a match when it is the only one.
+        assertEquals(1L, ChannelMatcher(listOf(comedy(1, "gb"))).autoMatch("USA: COMEDY CENTRAL", null)!!.candidate.sourceId)
+    }
+
+    @Test
+    fun `a name's prefix gives its country, and a language's prefix none`() {
+        val cases = mapOf(
+            "USA: Comedy Central" to "us",
+            "US| FOX 5" to "us",
+            "UK: BBC One" to "gb",
+            "[UK] Kite Kids" to "gb",
+            "GB - Sky News" to "gb",
+            "FR: TF1" to "fr",
+            "EN: Doc Planet" to null,
+            "AR: MBC 1" to null,
+            "LA: Telemundo" to null,
+            "HD: BBC One" to null,
+            "HBO-2" to null,
+            "Comedy Central" to null
+        )
+        cases.forEach { (name, country) -> assertEquals(name, country, ChannelNames.country(name)) }
     }
 
     @Test

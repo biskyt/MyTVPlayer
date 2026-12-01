@@ -126,6 +126,7 @@
     <string name="live_guide_select_channel">Select a channel on the left to choose its guide.</string>
     <!-- Followed, on the next line, by a channel name -->
     <string name="live_guide_choose_for">Choose a guide for</string>
+    <string name="live_guide_channel_id">Channel\'s guide id: %1$s</string>
     <string name="live_guide_current_none">Currently: no guide</string>
     <!-- %1$s is a guide channel's name, %2$s the guide it comes from -->
     <string name="live_guide_current">Currently: %1$s (%2$s)</string>

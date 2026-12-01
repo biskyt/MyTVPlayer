@@ -1,6 +1,7 @@
 package com.biskyt.mytvplayer.core.epg
 
 import java.text.Normalizer
+import java.util.Locale
 
 /**
  * Reduces provider channel names like `UK: ARENA SPRTS 1 FHD *RAW*` or `UK| MOTOR TV ᴴᴰ` to a comparable
@@ -13,7 +14,7 @@ object ChannelNames {
     private val separators = Regex("[^a-z0-9]+")
 
     // "UK: ", "[US] ", "UK - 5 Star", "UK-": not the dash in "HBO-2".
-    private val prefix = Regex("""^\s*[|\[(]?\s*[A-Za-z]{2,3}\s*(?:[|:\])]|-(?!\d))\s*""")
+    private val prefix = Regex("""^\s*[|\[(]?\s*([A-Za-z]{2,3})\s*(?:[|:\])]|-(?!\d))\s*""")
     private val noise = setOf(
         "hd", "fhd", "uhd", "sd", "4k", "8k", "hevc", "h265", "h264", "raw", "backup", "vip", "50fps", "60fps", "hq", "lq",
         "1080p", "720p", "1080", "720", "multi", "feed"
@@ -37,6 +38,22 @@ object ChannelNames {
         "utah" to "ut", "vermont" to "vt", "virginia" to "va", "washington" to "wa", "west virginia" to "wv",
         "wisconsin" to "wi", "wyoming" to "wy", "district of columbia" to "dc"
     )
+
+    /**
+     * The country that [name]'s prefix names, as a lower-case ISO code ("USA: Comedy Central" → "us", "UK| BBC One" →
+     * "gb"), or null. Only codes that name a country, and not a language or a region too, count: "EN:", "AR:" (Arabic),
+     * "LA:" (Latin America), "IS:" (Israel for providers) and "HD:" say nothing.
+     */
+    fun country(name: String): String? {
+        val code = prefix.find(name)?.groupValues?.get(1)?.lowercase() ?: return null
+        return countryAliases[code] ?: code.takeIf { it in isoCountries && it !in notCountries }
+    }
+
+    private val countryAliases = mapOf("uk" to "gb", "usa" to "us")
+    private val isoCountries = Locale.getISOCountries().mapTo(HashSet()) { it.lowercase() }
+
+    /** Country codes that providers also use for a language or a region. */
+    private val notCountries = setOf("ar", "is", "la")
 
     /** "Curaçao" → "Curacao"; NFKD also folds superscript letters such as ᴴᴰ into plain HD. */
     fun stripAccents(text: String): String = marks.replace(Normalizer.normalize(text, Normalizer.Form.NFKD), "")

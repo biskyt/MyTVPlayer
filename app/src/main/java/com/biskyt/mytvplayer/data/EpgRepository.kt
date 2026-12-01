@@ -64,6 +64,13 @@ enum class MatchScope(val threshold: Double) {
 const val GUIDE_DAYS_AHEAD = 7
 
 /**
+ * The version of the automatic matching rules. Raise it when they change, so every channel is matched again once.
+ * 2: the best score wins over the order of the guides, and a name's country prefix lowers other countries' guides.
+ */
+private const val MATCH_RULES = 2
+private const val MATCH_RULES_PREFIX = "match-rules-$MATCH_RULES-"
+
+/**
  * How long the steps of a guide's last update took, in ms; null for a step that did not run. [matching] is for all of
  * the update's guides together, and [saving] is the part of [programmes] spent writing to the database.
  */
@@ -126,10 +133,12 @@ class EpgRepository(
             // The user's order of guides, once they have set one (see moveSource); until then, the best match wins.
             val ordered = epg.links(playlistId).any { it.position != 0 }
             val rank = if (ordered) epg.guideOrder(playlistId).withIndex().associate { it.value to it.index } else emptyMap()
+            // A free country guide's country (see ChannelMatcher: a name's country prefix prefers its own country).
+            val countries = epg.sourcesFor(listOf(playlistId)).associate { it.id to FreeGuides.countryOf(it.url) }
             val matcher = ChannelMatcher(
                 // Normalized afresh rather than from nameNorm, so guides stored by an older version follow today's rules.
                 epg.channelsFor(playlistId).map {
-                    EpgCandidate(it.sourceId, it.xmlId, it.displayName, ChannelNames.normalize(it.displayName))
+                    EpgCandidate(it.sourceId, it.xmlId, it.displayName, ChannelNames.normalize(it.displayName), countries[it.sourceId])
                 }
             ) { rank[it] ?: 0 }
             // Not kept if it was let go while being built: it may hold the guides or their order from before.
@@ -326,13 +335,19 @@ class EpgRepository(
                     else -> true
                 }
         }
-        if (outOfDate && due.isEmpty()) return@withContext errors
+        // Once after the matching rules change, every channel is matched again (not those the user chose).
+        val stale = playlistIds.filterNot { matchRulesFile(it).exists() }
+        if (outOfDate && due.isEmpty() && stale.isEmpty()) return@withContext errors
         _times.update { all -> all - sources.map { it.id }.toSet() }
         db.withTransaction { clearSwitchedOff() }
-        val downloads = downloadAll(due, errors, onProgress)
+        val downloads = downloadAll(due, errors, onProgress).let { if (stale.isEmpty()) it else Downloads(it.fresh, MatchScope.ALL) }
         matchAndLoad(playlistIds, sources, downloads, errors, onProgress)
+        stale.forEach { matchRulesFile(it).apply { parentFile?.mkdirs() }.writeText("") }
         errors
     }
+
+    /** Present once [playlistId]'s channels were matched with today's rules ([MATCH_RULES]). */
+    private fun matchRulesFile(playlistId: Long) = File(cacheDir, "epg/$MATCH_RULES_PREFIX$playlistId")
 
     /**
      * Matches [playlistIds]' channels to [sources] (the [downloads]' scope says which channels), then loads the
@@ -704,7 +719,8 @@ class EpgRepository(
     /** Deletes cached guide files whose source no longer exists. */
     suspend fun deleteOrphanFiles() = withContext(Dispatchers.IO) {
         val valid = epg.allSourceIds().flatMap { listOf(sourceFile(it).name, interleavedMarker(it).name, metaFile(it).name) }.toSet()
-        File(cacheDir, "epg").listFiles()?.filter { it.name !in valid }?.forEach { it.delete() }
+        File(cacheDir, "epg").listFiles()?.filter { it.name !in valid && !it.name.startsWith(MATCH_RULES_PREFIX) }
+            ?.forEach { it.delete() }
     }
 
     /** After the sources were replaced wholesale (restoring a backup): their downloaded files and matcher are stale. */

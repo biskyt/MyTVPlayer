@@ -808,6 +808,9 @@ private fun ChoicePanel(vm: GuideMatchingViewModel, modifier: Modifier) {
         }
         Muted(stringResource(R.string.live_guide_choose_for))
         Text(ch.name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        // The channel's own guide id, from the provider's channel list: to compare with the choices' ids (the owner,
+        // 2026-12-01).
+        ch.providerEpgId?.takeIf { it.isNotBlank() }?.let { Muted(stringResource(R.string.live_guide_channel_id, it)) }
         val m = vm.mapping
         if (m?.sourceId == null) {
             Muted(stringResource(R.string.live_guide_current_none))

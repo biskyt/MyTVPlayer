@@ -90,6 +90,7 @@
     <string name="live_guide_chip_auto">AUTO %1$d%%</string>
     <string name="live_guide_select_channel">Selecciona un canal a la izquierda para elegir su guía.</string>
     <string name="live_guide_choose_for">Elige una guía para</string>
+    <string name="live_guide_channel_id">Id. de guía del canal: %1$s</string>
     <string name="live_guide_current_none">Actual: sin guía</string>
     <string name="live_guide_current">Actual: %1$s (%2$s)</string>
     <string name="live_guide_current_shifted">Actual: %1$s (%2$s) · desfase %3$dh</string>

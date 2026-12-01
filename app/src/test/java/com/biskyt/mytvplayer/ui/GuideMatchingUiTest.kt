@@ -7,6 +7,8 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
+import com.biskyt.mytvplayer.R
+import com.biskyt.mytvplayer.appString
 import com.biskyt.mytvplayer.testutil.FakeProvider
 import com.biskyt.mytvplayer.testutil.Navigators
 import com.biskyt.mytvplayer.testutil.TestApp
@@ -66,6 +68,12 @@ class GuideMatchingUiTest {
             isFocused() and hasText("UK: CHANNEL ONE HD", substring = true) and hasText("Channel One (", substring = true)
         )
         assertTrue("Focus is on: ${compose.focusedText()}", row.fetchSemanticsNodes().isNotEmpty())
+    }
+
+    @Test
+    fun `the channel's own guide id shows under its name`() {
+        show()
+        compose.waitForText(appString(R.string.live_guide_channel_id, "one.uk"), stepMs = 50)
     }
 
     @Test

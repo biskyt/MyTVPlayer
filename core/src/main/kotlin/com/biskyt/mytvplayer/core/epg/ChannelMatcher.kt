@@ -6,8 +6,17 @@ import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
 
-/** A channel from an EPG source that playlist channels can be matched to. */
-data class EpgCandidate(val sourceId: Long, val xmlId: String, val displayName: String, val normalized: String)
+/**
+ * A channel from an EPG source that playlist channels can be matched to. [country]: the country of a guide made for
+ * one country (an ISO code, lower case, such as "gb"), or null.
+ */
+data class EpgCandidate(
+    val sourceId: Long,
+    val xmlId: String,
+    val displayName: String,
+    val normalized: String,
+    val country: String? = null
+)
 
 data class EpgMatch(val candidate: EpgCandidate, val score: Double)
 
@@ -18,8 +27,8 @@ data class EpgMatch(val candidate: EpgCandidate, val score: Double)
  * tokens are computed once here, shared tokens are counted while walking an inverted index, very common words are
  * ignored when rarer ones exist, and the string-distance check only runs on the best few candidates.
  *
- * [rank] puts the guides in the user's order (0 first; the owner, 2026-11-13): when guides match a channel well enough
- * to match it automatically, the guide ranked first wins (see [autoMatch]).
+ * [rank] puts the guides in the user's order (0 first; the owner, 2026-11-13). The best score wins, and the order
+ * decides only between equal scores (the owner, 2026-12-01; see [autoMatch]).
  */
 class ChannelMatcher(candidates: List<EpgCandidate>, private val rank: (sourceId: Long) -> Int = { 0 }) {
     /** [index]: the candidate's place in the list, which decides between equal ranks. */
@@ -60,41 +69,49 @@ class ChannelMatcher(candidates: List<EpgCandidate>, private val rank: (sourceId
         (byToken[token]?.size ?: 0) <= CALL_SIGN_MAX_GUIDES
 
     /**
-     * The best automatic match, or null when nothing reaches [threshold]. Of the matches that reach it, the one from the
-     * guide ranked first ([rank]), then the best score: a poor match from that guide never wins over a good one.
+     * The best automatic match, or null when nothing reaches [threshold]: the best score, and of equal scores the one
+     * from the guide ranked first ([rank]). It is the first of [suggestions].
      */
     fun autoMatch(channelName: String, providerEpgId: String?, threshold: Double = AUTO_THRESHOLD): EpgMatch? {
         // A candidate below the threshold cannot be the match, so the search leaves it out early. One pass, no sort: this
         // runs for every channel of a playlist.
         var best: Map.Entry<EpgCandidate, Double>? = null
-        var bestRank = Int.MAX_VALUE
         for (e in scored(channelName, providerEpgId, max(threshold, MIN_SUGGESTION)).entries) {
-            if (e.value < threshold) continue
-            val r = rank(e.key.sourceId)
-            val current = best
-            if (current == null || r < bestRank || r == bestRank && e.value > current.value) {
-                best = e
-                bestRank = r
-            }
+            if (e.value >= threshold && (best == null || better.compare(e, best) < 0)) best = e
         }
         return best?.let { EpgMatch(it.key, it.value) }
     }
 
-    /** The best [limit] candidates that score at least [MIN_SUGGESTION], best first. */
+    /** The best [limit] candidates that score at least [MIN_SUGGESTION], best first, as [autoMatch] chooses. */
     fun suggestions(channelName: String, providerEpgId: String?, limit: Int = 5): List<EpgMatch> =
-        scored(channelName, providerEpgId, MIN_SUGGESTION).entries.sortedByDescending {
-            it.value
-        }.take(limit).map { EpgMatch(it.key, it.value) }
+        scored(channelName, providerEpgId, MIN_SUGGESTION).entries.sortedWith(better).take(limit).map { EpgMatch(it.key, it.value) }
+
+    /** The better first: the higher score, then the guide ranked first ([rank]). */
+    private val better = compareByDescending<Map.Entry<EpgCandidate, Double>> { it.value }.thenBy { rank(it.key.sourceId) }
+
+    /** Whether any guide is a country's (see [EpgCandidate.country]): if none, a name's country is not looked for. */
+    private val anyCountry = candidates.any { it.country != null }
 
     /** The candidates that score at least [floor] (in the order found), with their scores. */
     private fun scored(channelName: String, providerEpgId: String?, floor: Double): Map<EpgCandidate, Double> {
         val results = LinkedHashMap<EpgCandidate, Double>()
-        providerEpgId?.lowercase()?.let { id -> byXmlId[id]?.forEach { results[it.candidate] = 1.0 } }
+        val byId = providerEpgId?.lowercase()?.let { byXmlId[it] }.orEmpty()
+        byId.forEach { results[it.candidate] = 1.0 }
 
         val norm = ChannelNames.normalize(channelName)
         if (norm.isNotEmpty()) {
             byNormalized[norm]?.forEach { results.putIfAbsent(it.candidate, EXACT_NAME_SCORE) }
             fuzzy(norm, results, floor)
+        }
+        // "USA: Comedy Central" is less likely to be a country guide's Comedy Central of another country (the owner,
+        // 2026-12-01). Not the channel's own guide id: the provider named that guide channel.
+        val country = if (anyCountry) ChannelNames.country(channelName) else null
+        if (country != null) {
+            val named = byId.mapTo(HashSet()) { it.candidate }
+            results.replaceAll { c, score ->
+                if (c.country != null && c.country != country && c !in named) score * WRONG_COUNTRY else score
+            }
+            results.values.removeAll { it < floor }
         }
         return results
     }
@@ -223,6 +240,9 @@ class ChannelMatcher(candidates: List<EpgCandidate>, private val rank: (sourceId
         /** "Match channels without a guide": only near-certain matches. */
         const val MISSING_THRESHOLD = 0.90
         private const val EXACT_NAME_SCORE = 0.97
+
+        /** What a guide of another country than the name's prefix keeps of its score. */
+        private const val WRONG_COUNTRY = 0.9
         private const val CALL_SIGN_SCORE = 0.96
         private const val CALL_SIGN_MAX_GUIDES = 3
         private const val MIN_SUGGESTION = 0.4

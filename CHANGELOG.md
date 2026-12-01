@@ -3,6 +3,12 @@
 Each version's section becomes its GitHub release notes, so it is written for the people using the app: plain
 English, one bullet of one sentence per change.
 
+## 1.46.0
+- Automatic guide matching uses the best match, and the order of the guides decides only between equal matches.
+- A channel whose name starts with a country, such as "USA:", is less likely to match a guide of another country.
+- After this update, channels are matched to guides again once.
+- When you choose a channel's guide, the channel's own guide id shows under its name.
+
 ## 1.45.0
 - Stream info shows the recent download speed, and updates it each second.
 - Stream info also shows the average download speed since it opened.

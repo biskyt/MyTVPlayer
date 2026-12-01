@@ -2,6 +2,7 @@ package com.biskyt.mytvplayer.data
 
 import androidx.test.core.app.ApplicationProvider
 import com.biskyt.mytvplayer.core.sync.SyncedChoice
+import com.biskyt.mytvplayer.data.db.ChannelEpgMappingEntity
 import com.biskyt.mytvplayer.testutil.FakeProvider
 import com.biskyt.mytvplayer.testutil.TestApp
 import com.biskyt.mytvplayer.testutil.addHomeTv
@@ -63,6 +64,23 @@ class GuideOrderTest {
         assertEquals(extra, c.guideOf(pid, 101))
         val order = c.db.choices().all().filter { it.kind == ChoiceKinds.GUIDE_ORDER }.associate { it.itemId to it.value }
         assertEquals(mapOf(c.db.epg().source(extra)!!.url to "0", "" to "1"), order)
+    }
+
+    @Test
+    fun `once after the matching rules change, the next update matches every channel again`() = runBlocking<Unit> {
+        assertEquals(providers, c.guideOf(pid, 101))
+        // An automatic match from older rules, then the update that brings the new ones.
+        suspend fun matchedByOldRules() =
+            c.db.epg().upsertMappings(listOf(ChannelEpgMappingEntity(pid, 101, extra, "one.uk", manual = false, score = 1.0)))
+        matchedByOldRules()
+        app.filesDir.resolve("epg").listFiles { f -> f.name.startsWith("match-rules-") }!!.forEach { it.delete() }
+        c.epg.importAll(listOf(pid), outOfDate = true)
+        assertEquals(providers, c.guideOf(pid, 101))
+        // Only once: a later update with nothing due changes nothing, also after the daily clean-up of the guides' files.
+        c.epg.deleteOrphanFiles()
+        matchedByOldRules()
+        c.epg.importAll(listOf(pid), outOfDate = true)
+        assertEquals(extra, c.guideOf(pid, 101))
     }
 
     @Test

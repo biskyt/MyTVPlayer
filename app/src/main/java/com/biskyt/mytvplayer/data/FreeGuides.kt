@@ -17,6 +17,7 @@ data class FreeGuide(val code: String, val country: String, val url: String) {
  */
 object FreeGuides {
     private const val BASE = "https://iptv-epg.org/files/epg-"
+    private const val SUFFIX = ".xml.gz"
 
     private val codes = (
         "al am ar at au ba be bg bo br bs by ca ch cl co cr cw cz de dk do ec es fi fr gb ge gh gr gt hk hn hr id il in is " +
@@ -40,10 +41,14 @@ object FreeGuides {
     private fun build(key: Key): List<FreeGuide> {
         val own = key.locale.country.lowercase()
         return codes.map {
-            FreeGuide(it, countryName(it, key.names), "$BASE$it.xml.gz")
+            FreeGuide(it, countryName(it, key.names), "$BASE$it$SUFFIX")
         }
             .sortedWith(compareBy<FreeGuide> { it.code != own }.thenBy(Collator.getInstance(key.names)) { it.country })
     }
+
+    /** The country code of a free guide's [url] ("gb" for `…/epg-gb.xml.gz`), or null for another guide. */
+    fun countryOf(url: String): String? = url.takeIf { it.startsWith(BASE) && it.endsWith(SUFFIX) }
+        ?.substring(BASE.length, url.length - SUFFIX.length)?.takeIf { it in codes }
 
     /** Every free guide not among [sources] yet, the TV's own country first. */
     fun notAdded(sources: List<EpgSourceEntity>): List<FreeGuide> {
