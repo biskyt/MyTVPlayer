@@ -90,6 +90,7 @@
     <string name="live_guide_chip_auto">AUTO %1$d %%</string>
     <string name="live_guide_select_channel">Sélectionnez une chaîne à gauche pour choisir son guide.</string>
     <string name="live_guide_choose_for">Choisir un guide pour</string>
+    <string name="live_guide_channel_id">Identifiant de guide de la chaîne : %1$s</string>
     <string name="live_guide_current_none">Actuellement : aucun guide</string>
     <string name="live_guide_current">Actuellement : %1$s (%2$s)</string>
     <string name="live_guide_current_shifted">Actuellement : %1$s (%2$s) · décalé de %3$d h</string>

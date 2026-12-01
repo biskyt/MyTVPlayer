@@ -18,4 +18,12 @@ class FreeGuidesTest {
         // No guide for the TV's country: alphabetical.
         assertTrue(FreeGuides.all(Locale.Builder().setRegion("AQ").build(), Locale.UK).first().code == "al")
     }
+
+    @Test
+    fun `a free guide's address gives its country, and another guide's none`() {
+        assertEquals("gb", FreeGuides.countryOf("https://iptv-epg.org/files/epg-gb.xml.gz"))
+        assertEquals("us", FreeGuides.countryOf("https://iptv-epg.org/files/epg-us.xml.gz"))
+        assertEquals(null, FreeGuides.countryOf("https://iptv-epg.org/files/epg-xx.xml.gz"))
+        assertEquals(null, FreeGuides.countryOf("http://provider.example/xmltv.php?username=me"))
+    }
 }
