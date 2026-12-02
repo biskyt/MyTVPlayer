@@ -71,6 +71,17 @@ private fun serverLocalMs(local: String): Long? =
 private fun decodeOrNull(s: String): String? = runCatching { String(PlainBase64.decode(s.trim()), Charsets.UTF_8) }
     .getOrNull()?.takeIf { decoded -> decoded.none { it == '\uFFFD' || (it.isISOControl() && it != '\n' && it != '\r' && it != '\t') } }
 
+/**
+ * Where a timeshift address for [startMs] really starts: at the start of the server's minute, as its address names
+ * only the minute. Up to 59 s before [startMs].
+ */
+fun timeshiftStartMs(startMs: Long, serverOffsetMs: Long): Long {
+    val local = startMs + serverOffsetMs
+    return local - Math.floorMod(local, MINUTE_MS) - serverOffsetMs
+}
+
+private const val MINUTE_MS = 60_000L
+
 /** The server-local "yyyy-MM-dd:HH-mm" a timeshift address starts at, for the moment [startMs]. */
 internal fun timeshiftStart(startMs: Long, serverOffsetMs: Long): String =
     LocalDateTime.ofInstant(Instant.ofEpochMilli(startMs + serverOffsetMs), ZoneOffset.UTC).format(timeshiftTime)

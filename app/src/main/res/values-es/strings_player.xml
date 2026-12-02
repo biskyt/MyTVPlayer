@@ -90,6 +90,8 @@
     <string name="player_info_buffer">En el búfer: %1$d s</string>
     <string name="player_info_download">Velocidad de descarga: %1$s</string>
     <string name="player_info_download_average">Velocidad media de descarga: %1$s</string>
+    <string name="player_info_reconnect">Reconexión a las %1$s, tras %2$d s sin imagen: la nueva emisión envió %3$d s de vídeo en sus primeros %4$d s</string>
+    <string name="player_info_reconnect_measuring">Reconexión a las %1$s, tras %2$d s sin imagen: midiendo…</string>
     <string name="player_info_decoder">Decodificador de vídeo: %1$s</string>
     <string name="player_info_dropped">Fotogramas perdidos: %1$d</string>
     <string name="player_info_unknown">aún no se sabe</string>

@@ -215,6 +215,12 @@ class PlaybackEngine(
     private var started = false
     private val stalls = StallWatch(STALL_CHECK_MS)
 
+    /** The stream's last reconnects, for Stream info (see [ReconnectLog]). */
+    val reconnects = ReconnectLog()
+
+    /** The position where the reopened stream was first ready (null: not yet), for [measureReconnect]. */
+    private var readyPosition: Long? = null
+
     /**
      * Whether the streams are live TV (catch-up too): once one has played, waiting [REBUFFER_MS] with no data is a stall.
      * A film or an episode waits [ON_DEMAND_REBUFFER_MS], also after a seek: a server's disk that sleeps can take a few
@@ -258,7 +264,17 @@ class PlaybackEngine(
 
     private fun stalled(e: PlaybackException) {
         player.stop()
+        reconnects.failed(quietBeforeMs = if (started) stalls.rebufferMs else stalls.startMs)
         onStalled(e)
+    }
+
+    /**
+     * The video that the reopened stream sent in its first [ReconnectLog.MEASURE_MS]: what it holds, and what played
+     * since it was ready (by its time, so a pause does not count).
+     */
+    private val measureReconnect = Runnable {
+        val played = readyPosition?.let { player.currentPosition - it }?.coerceAtLeast(0) ?: 0
+        reconnects.measured(player.totalBufferedDuration + played)
     }
 
     /** How the player is now, for [stalls]: the video decoder's output counts as pictures, shown or not. */
@@ -291,9 +307,14 @@ class PlaybackEngine(
         // checks then has the shorter wait of one that played.
         player.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
-                if (state == Player.STATE_READY) started = true
+                if (state == Player.STATE_READY) {
+                    started = true
+                    if (readyPosition == null) readyPosition = player.currentPosition
+                }
                 keepChecking()
             }
+
+            override fun onPlayerError(error: PlaybackException) = reconnects.failed(quietBeforeMs = 0)
 
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) = keepChecking()
 
@@ -310,11 +331,18 @@ class PlaybackEngine(
      * decoder holds its first picture while the sound catches up, which is not a freeze. It keeps [started], so the
      * waits stay those of a stream that played. [firstPictureMs], when given, is the wait for this reopen of a stream
      * that has not started (MyPlexPlayer: a tuner that had its minute gets less). A later reopen without it waits as
-     * long as [play] set.
+     * long as [play] set. [reconnect]: it opens again by itself after a failure, which [reconnects] logs.
      */
-    fun reopen(firstPictureMs: Long? = null) {
+    fun reopen(firstPictureMs: Long? = null, reconnect: Boolean = false) {
         stalls.startMs = firstPictureMs ?: streamFirstPictureMs
         stalls.reset()
+        handler.removeCallbacks(measureReconnect)
+        if (reconnect && reconnects.reconnected()) {
+            readyPosition = null
+            handler.postDelayed(measureReconnect, ReconnectLog.MEASURE_MS)
+        } else {
+            reconnects.forgetFailure()
+        }
         player.prepare()
     }
 
@@ -343,6 +371,8 @@ class PlaybackEngine(
     ) {
         stalls.newStream()
         if (downloadRate.on) downloadRate.start() // a new stream's speed, while Stream info stays open
+        handler.removeCallbacks(measureReconnect)
+        reconnects.clear()
         streamFirstPictureMs = firstPictureMs
         stalls.startMs = firstPictureMs
         stalls.rebufferMs = rebufferMs
@@ -472,6 +502,7 @@ class PlaybackEngine(
 
     fun release() {
         stopChecking()
+        handler.removeCallbacks(measureReconnect)
         player.release()
     }
 

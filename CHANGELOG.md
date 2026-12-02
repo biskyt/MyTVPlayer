@@ -6,6 +6,8 @@ English, one bullet of one sentence per change.
 ## 1.48.0
 - The app no longer offers a built-in playlist.
 - When a channel's guide has programmes that overlap, only one of them shows as on now, also in the TV guide.
+- After a reconnect, catch-up goes on from the right second when the provider's stream allows it.
+- Stream info shows the last reconnects of live TV, and how much video each new stream sent in its first seconds.
 
 ## 1.47.0
 - The playlists page shows how many of a provider account's connections are in use on all devices.

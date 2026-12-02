@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewModelScope
+import androidx.media3.common.Player
 import com.biskyt.mytvplayer.AppContainer
 import com.biskyt.mytvplayer.R
 import com.biskyt.mytvplayer.appString
@@ -78,7 +79,7 @@ class CatchupPlayerViewModel(
             focusOnBar()
         }
         viewModelScope.launch {
-            startEngine()
+            startEngine().player.addListener(skipOnReady)
             val p = c.playlists.get(screen.playlistId) ?: return@launch stop()
             val ch = c.channels.get(screen.playlistId, screen.streamId) ?: return@launch stop()
             playlist = p
@@ -98,7 +99,7 @@ class CatchupPlayerViewModel(
     }
 
     /** Where playback is now. */
-    private fun position(): Long = openedAt + (engine?.player?.currentPosition ?: 0)
+    internal fun position(): Long = openedAt + (engine?.player?.currentPosition ?: 0)
 
     /** Opens the stream at [startMs] (a new stream: its failures so far are forgotten, unless [again]). */
     private fun open(startMs: Long, again: Boolean = false) {
@@ -109,7 +110,11 @@ class CatchupPlayerViewModel(
     }
 
     private fun play(p: PlaylistEntity, ch: ChannelEntity, l: CatchupListing, startMs: Long, again: Boolean) {
-        openedAt = startMs
+        // The stream starts at the start of its minute: counted from there, the time shown is right, and once it can
+        // play, it skips to the second asked for (see skipOnReady), so a reconnect replays nothing.
+        openedAt = c.catchup.streamStart(p, l, startMs)
+        skip = if (skipFails) 0 else startMs - openedAt
+        skippedTo = 0
         at = startMs
         programme = programmeAt(startMs)
         if (!again) resetForNewStream()
@@ -125,6 +130,31 @@ class CatchupPlayerViewModel(
         engine?.play(url, hls = hls, userAgent = ch.userAgent, referrer = ch.referrer, proxy = p.proxy)
         if (!again) showControls(forSkip = screen.switched)
     }
+
+    /** How far into the stream that opened to skip once it can play: to the second asked for, inside its minute. */
+    private var skip = 0L
+
+    /** Where the stream skipped to (0: it did not skip). */
+    private var skippedTo = 0L
+
+    /** Set when a stream failed straight after its skip: the provider's streams are then opened with no skip. */
+    private var skipFails = false
+
+    /** Skips into a stream that opened at the start of its minute, if the stream can be skipped in. */
+    private val skipOnReady = object : Player.Listener {
+        override fun onPlaybackStateChanged(state: Int) {
+            val player = engine?.player ?: return
+            if (state != Player.STATE_READY || skip < MIN_SKIP_MS) return
+            if (player.isCurrentMediaItemSeekable) {
+                player.seekTo(skip)
+                skippedTo = skip
+            }
+            skip = 0
+        }
+    }
+
+    /** How long the stream played, from where it skipped to. */
+    private fun playedMs() = (engine?.player?.currentPosition ?: 0) - skippedTo
 
     /** The programme on at [t]. */
     fun programmeAt(t: Long) = listing?.programmes?.lastOrNull { it.startMs <= t }
@@ -170,7 +200,7 @@ class CatchupPlayerViewModel(
      * that ends almost at once won't do better if asked again.
      */
     override fun onEnded() {
-        if ((engine?.player?.currentPosition ?: 0) < MIN_PLAYED_MS) fail() else open(position())
+        if (playedMs() < MIN_PLAYED_MS) fail() else open(position())
     }
 
     // Coming back to the app, or trying again after an error, carries on from where playback was (the same address
@@ -192,7 +222,10 @@ class CatchupPlayerViewModel(
     override fun retry() = open(position())
 
     /** The stream failed: its address again, at the moment it got to (the same address would start where it first opened). */
-    override fun reconnect() = open(position(), again = true)
+    override fun reconnect() {
+        if (skippedTo > 0 && playedMs() < MIN_SKIP_MS) skipFails = true
+        open(position(), again = true)
+    }
 
     override fun stop() {
         tickJob?.cancel()
@@ -203,6 +236,9 @@ class CatchupPlayerViewModel(
         private const val TICK_MS = 1_000L
 
         private const val MIN_PLAYED_MS = 10_000L
+
+        /** A skip into a stream shorter than this is not worth a seek. */
+        private const val MIN_SKIP_MS = 1_000L
 
         /** Closer than this to now is live. */
         const val LIVE_MARGIN_MS = 2 * 60_000L

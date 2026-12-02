@@ -71,6 +71,51 @@ class PlaybackEngineTest {
     }
 
     @Test
+    fun `a reconnect is logged for Stream info, with the video the new stream sent in its first seconds`() {
+        MockWebServer().use { server ->
+            repeat(3) { server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE)) } // sends nothing
+            var stalled = 0
+            engine.onStalled = { stalled++ }
+            val looper = shadowOf(Looper.getMainLooper())
+            engine.play(server.url("/live.ts").toString(), hls = false, proxy = null, firstPictureMs = 4_000)
+            looper.idleFor(Duration.ofSeconds(8))
+            assertEquals(1, stalled)
+            assertTrue(engine.reconnects.entries.isEmpty()) // a failure alone is not a reconnect
+            engine.reopen(reconnect = true)
+            val entry = engine.reconnects.entries.single()
+            assertEquals(null, entry.sentMs) // still measuring
+            assertTrue("quiet ${entry.quietMs}", entry.quietMs >= 4_000) // the wait for its first picture
+            looper.idleFor(Duration.ofMillis(ReconnectLog.MEASURE_MS))
+            assertEquals(0L, engine.reconnects.entries.single().sentMs) // it sent nothing
+            // A reopen the viewer asks for (Try again) is not a reconnect.
+            looper.idleFor(Duration.ofSeconds(8))
+            engine.reopen()
+            assertEquals(1, engine.reconnects.entries.size)
+            // A new stream starts a new log.
+            engine.play(server.url("/other.ts").toString(), hls = false, proxy = null)
+            assertTrue(engine.reconnects.entries.isEmpty())
+        }
+    }
+
+    @Test
+    fun `the reconnect log keeps the last three, and one that fails again before its measure gets none`() {
+        var now = 0L
+        val log = ReconnectLog(elapsed = { now }, wallClock = { now })
+        repeat(4) {
+            now += 10_000
+            log.failed(quietBeforeMs = 12_000)
+            now += 2_000
+            assertTrue(log.reconnected())
+        }
+        assertEquals(listOf(24_000L, 36_000L, 48_000L), log.entries.map { it.atMs })
+        assertEquals(listOf(14_000L, 14_000L, 14_000L), log.entries.map { it.quietMs })
+        assertEquals(listOf(0L, 0L, null), log.entries.map { it.sentMs })
+        log.measured(34_000)
+        assertEquals(34_000L, log.entries.last().sentMs)
+        assertFalse(log.reconnected()) // nothing failed since
+    }
+
+    @Test
     fun `a failing stream gets a few retries in a row, then fresh ones once it has played`() {
         val budget = RetryBudget(3)
         repeat(3) { assertTrue(budget.take()) }
