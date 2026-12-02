@@ -254,7 +254,7 @@ class M3uPlaylistTest {
 
     @Test
     fun `a playlist whose categories name no country or language has them all chosen to start with`() = runBlocking {
-        // As the free TV playlist is now: genres only, nothing to choose by country.
+        // Genres only: nothing to choose by country.
         provider.m3u = """
             #EXTM3U
             #EXTINF:-1 group-title="Live: News",World News

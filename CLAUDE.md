@@ -186,14 +186,16 @@ See also:
 - **User-Agent:** every stream and download sends `MyTVPlayer/<version> (+https://github.com/biskyt/MyTVPlayer)`. Wikimedia requires an identifying UA. A per-entry `http-user-agent` in an M3U overrides it for live channels.
   - Films and episodes from M3U feeds don't store a per-entry UA yet. That was offered and isn't done.
 
-## The owner's setup and the free playlist
+## The owner's setup
 - **Owner's devices:** they test on an Android TV 10 TV and an Android phone. The phone needs the touch UI.
-- **The free channels, films and series** come from the owner's own playlist project, https://biskyt.github.io/legalFreeIPTVplaylist/, with its own EPG at `epg.xml.gz`.
-  - Films are hosted on archive.org and upload.wikimedia.org.
-  - Its group titles carry prefixes ("Movies: Open Movies"). The app doesn't add them.
+- **Test playlists** (the owner, 2026-12-02):
+  - To test live TV, use the iptv-org playlists (https://iptv-org.github.io/), not the owner's free playlist.
+  - To test films and series, use the owner's free playlist (https://biskyt.github.io/legalFreeIPTVplaylist/).
 
 ## Product decisions from the owner
 These are built in already. Keep them when changing the areas they cover.
+- **No built-in playlist** (the owner, 2026-12-02): Amazon's content policy refused the app with it. Test code can
+  still use the free playlist's address.
 - **Memory** (the owner, 2026-11-30): "I don't want MyTVPlayer to use more memory than it needs to, to ensure it
   doesn't slow the device down. But it can use more if there is plenty available." The player's byte limit follows
   the free memory and the app's free heap for this reason (`player/BufferBytes.kt`).

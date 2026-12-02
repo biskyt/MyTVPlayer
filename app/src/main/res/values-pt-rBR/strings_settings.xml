@@ -101,12 +101,8 @@
     <string name="settings_lib_nunito">A fonte do app</string>
 
     <string name="settings_welcome_title">Boas-vindas ao MyTVPlayer</string>
-    <string name="settings_welcome_intro">Adicione o serviço de TV que você assina (um login Xtream Codes ou o endereço de uma playlist M3U) ou comece com a TV grátis: canais transmitidos gratuitamente pelas próprias emissoras e filmes e séries de domínio público. Você pode adicionar a outra opção a qualquer momento em Configurações › Playlists.</string>
-    <string name="settings_welcome_downloading">Baixando a lista de canais…</string>
+    <string name="settings_welcome_intro">Adicione o serviço de TV que você assina: um login Xtream Codes ou o endereço de uma playlist M3U. Você pode adicionar mais a qualquer momento em Configurações › Playlists.</string>
     <string name="settings_welcome_add_provider">Adicionar meu provedor de TV</string>
-    <string name="settings_welcome_setting_up">Configurando…</string>
-    <string name="settings_welcome_free_retry">Tentar os canais gratuitos de novo</string>
-    <string name="settings_welcome_free">TV, filmes e séries grátis</string>
     <string name="settings_welcome_restore">Restaurar um backup</string>
 
     <string name="settings_backup_permission_denied">Sem a permissão de armazenamento, não é possível salvar o backup. Permita em Configurações › Apps › MyTVPlayer › Permissões do dispositivo.</string>
@@ -170,8 +166,6 @@
     <string name="settings_playlist_update_now">Atualizar agora</string>
     <string name="settings_playlist_edit">Editar</string>
     <string name="settings_playlist_add">+ Adicionar playlist</string>
-    <string name="settings_playlist_downloading_free">Baixando canais gratuitos…</string>
-    <string name="settings_playlist_add_free">+ Adicionar TV, filmes e séries grátis</string>
     <string name="settings_playlist_select_hint">Selecione uma playlist para mudar para ela.</string>
     <string name="settings_playlist_expired">Expirou em %1$s</string>
     <string name="settings_playlist_expires_today">Expira hoje (%1$s)</string>

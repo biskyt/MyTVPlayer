@@ -25,7 +25,6 @@
     <string name="data_xtream_invalid_address">Dirección de servidor no válida</string>
     <string name="data_account_inactive">Esta cuenta no está activa</string>
 
-    <string name="data_free_failed">No se pudieron configurar los canales gratuitos</string>
     <string name="data_playlist_save_failed">No se pudo guardar la lista</string>
     <string name="data_playlist_address_invalid">Dirección de lista no válida</string>
     <string name="data_playlist_refused">El servidor rechazó la descarga de la lista (error %1$d)</string>
@@ -82,7 +81,6 @@
     <string name="data_accent_pink">Rosa</string>
     <string name="data_accent_silver">Plata</string>
     <string name="data_playlist_default_name">Mi TV</string>
-    <string name="data_free_playlist_name">TV gratis</string>
     <string name="data_provider_guide_name">Guía de %1$s</string>
     <string name="data_ungrouped">Sin categoría</string>
 </resources>

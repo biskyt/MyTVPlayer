@@ -85,10 +85,10 @@ import com.biskyt.mytvplayer.ui.common.formatRange
 import com.biskyt.mytvplayer.ui.common.formatTime
 import com.biskyt.mytvplayer.ui.common.ignoreHeldSelect
 import com.biskyt.mytvplayer.ui.common.inFullView
-import com.biskyt.mytvplayer.ui.common.isLive
 import com.biskyt.mytvplayer.ui.common.isSelect
 import com.biskyt.mytvplayer.ui.common.isToday
 import com.biskyt.mytvplayer.ui.common.numberLabel
+import com.biskyt.mytvplayer.ui.common.onNow
 import com.biskyt.mytvplayer.ui.common.onOptionsKey
 import com.biskyt.mytvplayer.ui.common.onTap
 import com.biskyt.mytvplayer.ui.common.pageStep
@@ -677,13 +677,14 @@ private fun GuideRow(
         } else {
             // A programme inside the one before it is not drawn (see blocks): the one it is inside is highlighted.
             val highlighted = highlight?.let { drawnCell(drawn, cellAt(visible, it)) }
+            val current = programmes.orEmpty().onNow(now) // one programme on now, also when they overlap
             var cursor = span.start
             drawn.forEach { b ->
                 val p = b.programme
                 if (b.from > cursor) Spacer(Modifier.width(span.width(b.from - cursor)))
                 Cell(
                     span.width(b.to - b.from),
-                    p.isLive(now),
+                    p === current,
                     b.index == highlighted,
                     cellTitle(ch, p, now, noGuide = null),
                     { onTap(p) },

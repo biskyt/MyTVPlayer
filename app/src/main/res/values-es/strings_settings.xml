@@ -101,12 +101,8 @@
     <string name="settings_lib_nunito">La fuente de la app</string>
 
     <string name="settings_welcome_title">Te damos la bienvenida a MyTVPlayer</string>
-    <string name="settings_welcome_intro">Agrega el servicio de TV al que estás suscrito (un acceso Xtream Codes o la dirección de una lista M3U), o empieza con TV gratis: canales que sus propias cadenas transmiten gratis, y películas y series de dominio público. Puedes agregar lo otro cuando quieras en Configuración › Listas de reproducción.</string>
-    <string name="settings_welcome_downloading">Descargando la lista de canales…</string>
+    <string name="settings_welcome_intro">Agrega el servicio de TV al que estás suscrito: un acceso Xtream Codes o la dirección de una lista M3U. Puedes agregar más cuando quieras en Configuración › Listas de reproducción.</string>
     <string name="settings_welcome_add_provider">Agregar mi proveedor de TV</string>
-    <string name="settings_welcome_setting_up">Configurando…</string>
-    <string name="settings_welcome_free_retry">Reintentar los canales gratuitos</string>
-    <string name="settings_welcome_free">TV, películas y series gratis</string>
     <string name="settings_welcome_restore">Restaurar una copia de seguridad</string>
 
     <string name="settings_backup_permission_denied">Sin permiso de almacenamiento no se puede guardar la copia de seguridad. Permítelo en la configuración del dispositivo: Configuración › Apps › MyTVPlayer › Permisos.</string>
@@ -170,8 +166,6 @@
     <string name="settings_playlist_update_now">Actualizar ahora</string>
     <string name="settings_playlist_edit">Editar</string>
     <string name="settings_playlist_add">+ Agregar lista</string>
-    <string name="settings_playlist_downloading_free">Descargando canales gratuitos…</string>
-    <string name="settings_playlist_add_free">+ Agregar TV, películas y series gratis</string>
     <string name="settings_playlist_select_hint">Selecciona una lista para cambiar a ella.</string>
     <string name="settings_playlist_expired">Venció el %1$s</string>
     <string name="settings_playlist_expires_today">Vence hoy (%1$s)</string>

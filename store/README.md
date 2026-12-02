@@ -52,7 +52,7 @@ Live TV, full TV guide, catch-up, movies and series. Lightweight, free, no ads.
 **Full description** (Play: 4000 characters max · Amazon: long description):
 
 ```text
-MyTVPlayer is a light, easy TV player for Android TV and Fire TV. Use it with free, legal TV channels, or with the TV provider that you choose.
+MyTVPlayer is a light, easy TV player for Android TV and Fire TV. Use it with the TV provider that you choose.
 
 Every feature is free. There are no ads, no tracking and no accounts.
 
@@ -61,7 +61,7 @@ MAIN FEATURES
 • Free: every feature, with no ads, no tracking and no data collection.
 • Easy to use: made for the TV remote. The Home screen shows your favourite channels and what you are part-way through.
 • Full TV guide: if your provider's guide is not complete, add more guide sources. MyTVPlayer matches them to your channels automatically.
-• Free channels or your own provider: start with free channels from their broadcasters and openly licensed movies, or add your provider's Xtream Codes login or M3U playlist.
+• Your own provider: add your provider's Xtream Codes login or M3U playlist.
 • Live TV, movies, series and catch-up TV in one app.
 
 OTHER FEATURES
@@ -108,8 +108,8 @@ Live TV, movies, series and catch-up TV in one app
   - It shows whatever the user's own service provides.
   - It has no user-to-user features.
 - **Target audience:** 18+ (or 13+), not directed at children.
-- **App access:** reviewers need a way to sign in. Tell them to choose **Free TV, films and series** on the first
-  screen, which needs no login.
+- **App access:** reviewers need a playlist to test with. Tell them to choose **Add my TV provider** on the first
+  screen. Give them an M3U playlist address to enter there.
 - **Android TV:** the app declares `LEANBACK_LAUNCHER` and a TV banner, and doesn't require a touchscreen. Opt in to
   Android TV under *Advanced settings › Form factors*.
 
@@ -128,4 +128,4 @@ Live TV, movies, series and catch-up TV in one app
   - It has no user-to-user features, no purchases and no location sharing.
 - **Privacy labels:** no data collected and no data shared. Logins and history stay on the device.
 - **Privacy policy URL:** https://biskyt.github.io/MyTVPlayer/privacy.html
-- **Testing instructions for the reviewers:** "No login is needed. On the first screen, choose "Free TV, films and series". MyTVPlayer then loads free channels from their broadcasters, and openly licensed films and series."
+- **Testing instructions for the reviewers:** "On the first screen, choose "Add my TV provider". Then enter the M3U playlist address that we give in these notes."

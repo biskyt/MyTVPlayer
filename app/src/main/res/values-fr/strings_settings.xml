@@ -101,12 +101,8 @@
     <string name="settings_lib_nunito">La police de l\'appli</string>
 
     <string name="settings_welcome_title">Bienvenue dans MyTVPlayer</string>
-    <string name="settings_welcome_intro">Ajoutez le service TV auquel vous êtes abonné (identifiants Xtream Codes ou adresse de playlist M3U), ou commencez avec la TV gratuite : des chaînes diffusées gratuitement par leurs éditeurs, ainsi que des films et séries du domaine public. Vous pourrez ajouter l\'autre à tout moment dans Paramètres › Playlists.</string>
-    <string name="settings_welcome_downloading">Téléchargement de la liste des chaînes…</string>
+    <string name="settings_welcome_intro">Ajoutez le service TV auquel vous êtes abonné : identifiants Xtream Codes ou adresse de playlist M3U. Vous pourrez en ajouter d\'autres à tout moment dans Paramètres › Playlists.</string>
     <string name="settings_welcome_add_provider">Ajouter mon fournisseur TV</string>
-    <string name="settings_welcome_setting_up">Configuration…</string>
-    <string name="settings_welcome_free_retry">Réessayer les chaînes gratuites</string>
-    <string name="settings_welcome_free">TV, films et séries gratuits</string>
     <string name="settings_welcome_restore">Restaurer une sauvegarde</string>
 
     <string name="settings_backup_permission_denied">Sans l\'autorisation d\'accès au stockage, la sauvegarde ne peut pas être enregistrée. Autorisez-la dans les Paramètres de l\'appareil › Applications › MyTVPlayer › Autorisations.</string>
@@ -170,8 +166,6 @@
     <string name="settings_playlist_update_now">Mettre à jour</string>
     <string name="settings_playlist_edit">Modifier</string>
     <string name="settings_playlist_add">+ Ajouter une playlist</string>
-    <string name="settings_playlist_downloading_free">Téléchargement des chaînes gratuites…</string>
-    <string name="settings_playlist_add_free">+ Ajouter TV, films et séries gratuits</string>
     <string name="settings_playlist_select_hint">Sélectionnez une playlist pour l\'utiliser.</string>
     <string name="settings_playlist_expired">Expiré le %1$s</string>
     <string name="settings_playlist_expires_today">Expire aujourd\'hui (%1$s)</string>

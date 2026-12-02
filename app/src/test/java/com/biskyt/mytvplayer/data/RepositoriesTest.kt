@@ -273,7 +273,7 @@ class RepositoriesTest {
             Triple("http://tv.example:8080", "me", "p@ss"),
             PlaylistRepository.xtreamLoginIn("http://tv.example:8080/get.php?username=me&password=p%40ss&type=m3u_plus&output=ts")
         )
-        assertNull(PlaylistRepository.xtreamLoginIn(PlaylistRepository.FREE_PLAYLIST_URL))
+        assertNull(PlaylistRepository.xtreamLoginIn("https://example.org/live.m3u"))
         assertNull(PlaylistRepository.xtreamLoginIn("http://tv.example/get.php?type=m3u"))
         // Only plain links become logins: another stream format or a choice of channels stays a playlist.
         assertTrue(PlaylistRepository.isPlainPanelLink("http://tv.example/get.php?username=me&password=p&type=m3u_plus&output=ts"))

@@ -64,9 +64,9 @@ import com.biskyt.mytvplayer.ui.common.formatDay
 import com.biskyt.mytvplayer.ui.common.formatDayTime
 import com.biskyt.mytvplayer.ui.common.formatRange
 import com.biskyt.mytvplayer.ui.common.formatTime
-import com.biskyt.mytvplayer.ui.common.isLive
 import com.biskyt.mytvplayer.ui.common.isLockedCategory
 import com.biskyt.mytvplayer.ui.common.numberLabel
+import com.biskyt.mytvplayer.ui.common.onNow
 import com.biskyt.mytvplayer.ui.common.rememberMinuteClock
 import com.biskyt.mytvplayer.ui.live.ChannelOptionsSheet
 import com.biskyt.mytvplayer.ui.live.GuideRows
@@ -333,11 +333,12 @@ private fun GuideRow(
                 val title = cellTitle(ch, null, now, stringResource(R.string.common_no_guide).takeIf { programmes != null })
                 ProgrammeBlock(width(end - start), title, null, live = true, { onTap(null) }, { onLongTap(null) })
             } else {
+                val current = programmes.orEmpty().onNow(now) // one programme on now, also when they overlap
                 var at = start
                 drawn.forEach { b ->
                     val p = b.programme
                     if (b.from > at) Spacer(Modifier.width(width(b.from - at)))
-                    ProgrammeBlock(width(b.to - b.from), cellTitle(ch, p, now, null), p, p.isLive(now), { onTap(p) }, { onLongTap(p) })
+                    ProgrammeBlock(width(b.to - b.from), cellTitle(ch, p, now, null), p, p === current, { onTap(p) }, { onLongTap(p) })
                     at = b.to
                 }
             }

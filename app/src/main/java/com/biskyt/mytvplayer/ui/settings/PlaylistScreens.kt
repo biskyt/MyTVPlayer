@@ -124,24 +124,6 @@ class PlaylistsViewModel(private val c: AppContainer) : ViewModel() {
             { WorkRunner.failed(appString(R.string.settings_playlist_update_failed, p.name), it) }
         )
     }
-
-    /** Adding the free channels, films and series: true while downloading; [freeError] if it failed. */
-    var addingFree by mutableStateOf(false)
-        private set
-    var freeError by mutableStateOf<String?>(null)
-        private set
-
-    /** Sets up the free channels, films and series (as on first launch), then [then] gets the new playlist's id. */
-    fun addFree(then: (Long) -> Unit) {
-        if (addingFree) return
-        addingFree = true
-        freeError = null
-        viewModelScope.launch {
-            val added = c.playlists.addFree()
-            addingFree = false
-            added.onSuccess(then).onFailure { freeError = it.message }
-        }
-    }
 }
 
 @Composable
@@ -210,19 +192,8 @@ fun PlaylistsScreen() {
                 PillButton(stringResource(R.string.settings_playlist_add), {
                     nav.push(Screen.PlaylistEdit(null))
                 }, if (playlists.isEmpty()) rememberFirstFocus() else Modifier, primary = playlists.isEmpty())
-                // The free channels can be typed in as an M3U address too, but that's a long one to enter with a remote.
-                if (playlists.none { it.isFree }) {
-                    PillButton(
-                        stringResource(
-                            if (vm.addingFree) R.string.settings_playlist_downloading_free else R.string.settings_playlist_add_free
-                        ),
-                        // First-run style: Continue downloads the channels and goes to Home.
-                        { vm.addFree { id -> nav.push(Screen.Categories(id, firstRun = true)) } }
-                    )
-                }
             }
         }
-        vm.freeError?.let { item { Text(it, style = MaterialTheme.typography.bodyLarge, color = Palette.warning) } }
         item { Muted(stringResource(R.string.settings_playlist_select_hint)) }
     }
 }

@@ -125,13 +125,9 @@
     <!-- First launch. "Xtream Codes" and "M3U" are names: don't translate them. "Settings › Playlists" names the
          settings pages common_settings and settings_playlists_title. -->
     <string name="settings_welcome_title">Welcome to MyTVPlayer</string>
-    <string name="settings_welcome_intro">Add the TV service you subscribe to (an Xtream Codes login or an M3U playlist address), or start with free TV: channels streamed free by their broadcasters, and public-domain films and series. You can add the other at any time in Settings › Playlists.</string>
-    <string name="settings_welcome_downloading">Downloading the channel list…</string>
+    <string name="settings_welcome_intro">Add the TV service you subscribe to: an Xtream Codes login or an M3U playlist address. You can add more at any time in Settings › Playlists.</string>
     <!-- Buttons. -->
     <string name="settings_welcome_add_provider">Add my TV provider</string>
-    <string name="settings_welcome_setting_up">Setting up…</string>
-    <string name="settings_welcome_free_retry">Try the free channels again</string>
-    <string name="settings_welcome_free">Free TV, films and series</string>
     <string name="settings_welcome_restore">Restore a backup</string>
 
     <!-- Backup & restore page. "MyTVPlayer" is the app's name; "Settings › Apps › MyTVPlayer › Permissions" is the
@@ -224,8 +220,6 @@
     <string name="settings_playlist_update_now">Update now</string>
     <string name="settings_playlist_edit">Edit</string>
     <string name="settings_playlist_add">+ Add playlist</string>
-    <string name="settings_playlist_downloading_free">Downloading free channels…</string>
-    <string name="settings_playlist_add_free">+ Add free TV, films and series</string>
     <string name="settings_playlist_select_hint">Select a playlist to switch to it.</string>
     <!-- Under a playlist: its type ("Xtream" or "M3U", not translated) and when it was last downloaded.
          %1$s: the type; %2$s: a date and time. -->
