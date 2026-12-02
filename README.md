@@ -23,9 +23,7 @@ to find something to watch and press play.
 - **Excellent TV guide matching**, with simple manual overrides when you want them.
 - **Small**: an 8 MB download.
 - **No ads, no tracking, and no account needed.** Every feature is free.
-- **Your own provider or free channels**: add your IPTV provider's Xtream Codes login or M3U playlist, or start
-  straight away with the built-in [free TV](https://github.com/biskyt/legalFreeIPTVplaylist): channels streamed
-  free by their broadcasters, and public-domain or openly licensed films and series.
+- **Your own provider**: add your IPTV provider's Xtream Codes login or M3U playlist.
 - **Movies, series and catch-up TV**, for providers that offer them.
 - **Optional sync between TVs**: carry on a film or an episode on another TV, through your own Google Drive. It is
   off unless you turn it on. [How it works, and your privacy](#sync-between-tvs-optional).

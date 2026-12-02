@@ -113,6 +113,13 @@ fun ChannelProgramme.isLive(nowMs: Long) = isLive(startMs, stopMs, nowMs)
 
 fun isLive(startMs: Long, stopMs: Long, nowMs: Long) = startMs <= nowMs && stopMs > nowMs
 
+/**
+ * The programme on now in a channel's programmes (in start order): the first that runs at [nowMs]. A guide's
+ * programmes can overlap; then the earlier one is on now (the owner, 2026-12-02): in the schedule panel, the TV guide
+ * and the now-and-next lines, as in the channels' "on now" from the database (EpgRepository.onNow).
+ */
+fun List<ChannelProgramme>.onNow(nowMs: Long): ChannelProgramme? = firstOrNull { it.isLive(nowMs) }
+
 /** The element [step] places after [current], wrapping around (the first element if [current] isn't in the list). */
 fun <T> List<T>.cycle(current: T, step: Int = 1): T {
     val i = indexOf(current)

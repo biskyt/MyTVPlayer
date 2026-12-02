@@ -300,7 +300,7 @@ abstract class PlaybackViewModel(protected val c: AppContainer, private val appC
     protected open fun reconnect() {
         val engine = engine ?: return
         if (isLive && behindLive) engine.player.seekToDefaultPosition()
-        engine.reopen(if (hasPlayed) null else unplayedReopenMs)
+        engine.reopen(if (hasPlayed) null else unplayedReopenMs, reconnect = true)
     }
 
     /**

@@ -1,6 +1,8 @@
 package com.biskyt.mytvplayer.ui
 
 import androidx.compose.ui.test.hasText
+import com.biskyt.mytvplayer.R
+import com.biskyt.mytvplayer.appString
 import com.biskyt.mytvplayer.data.db.ChannelProgramme
 import com.biskyt.mytvplayer.testutil.TestApp
 import com.biskyt.mytvplayer.testutil.createUiComposeRule
@@ -31,5 +33,23 @@ class ScheduleListUiTest {
         compose.waitForText("Show 4")
         val descriptions = (0 until 5).map { "About show $it" }
         assertEquals(descriptions, descriptions.filter { compose.onAllNodes(hasText(it)).fetchSemanticsNodes().isNotEmpty() })
+    }
+
+    @Test
+    fun `when a guide's programmes overlap, only the first one shows On now`() {
+        // As South Park from 16:50 to after 17:15, and Friends from 17:00, at 17:15 (the owner, 2026-12-02).
+        val now = System.currentTimeMillis()
+        val min = 60_000L
+        val programmes = listOf(
+            ChannelProgramme(101, now - 25 * min, now + 5 * min, "South Park", null, null),
+            ChannelProgramme(101, now - 15 * min, now + 15 * min, "Friends", null, null)
+        )
+        compose.setContent { MyTvTheme { ScheduleList(programmes) } }
+        compose.waitForText("Friends")
+        assertEquals(1, compose.onAllNodes(hasText(appString(R.string.common_on_now)), useUnmergedTree = true).fetchSemanticsNodes().size)
+        assertEquals(
+            1,
+            compose.onAllNodes(hasText("South Park") and hasText(appString(R.string.common_on_now))).fetchSemanticsNodes().size
+        )
     }
 }

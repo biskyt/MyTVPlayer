@@ -98,11 +98,13 @@ fun ScheduleList(programmes: List<ChannelProgramme>?, modifier: Modifier = Modif
         programmes == null -> Unit
         programmes.isEmpty() -> BoardPanelSubtitle(stringResource(R.string.common_no_guide_for_channel), modifier.then(first).focusable())
         else -> {
-            val onNow = programmes.indexOfFirst { it.stopMs > now }.coerceAtLeast(0)
+            // One programme is on now, also when the guide's programmes overlap (see onNow); with none, the next.
+            val current = programmes.onNow(now)
+            val onNow = (current?.let(programmes::indexOf) ?: programmes.indexOfFirst { it.stopMs > now }).coerceAtLeast(0)
             val state = rememberLazyListState(initialFirstVisibleItemIndex = onNow)
             LazyColumn(modifier, state = state, verticalArrangement = Arrangement.spacedBy(BoardPanelGap)) {
                 itemsIndexed(programmes, key = { _, p -> p.startMs }) { i, p ->
-                    ScheduleRow(p, now, if (i == onNow) first else Modifier) { onSelect(p) }
+                    ScheduleRow(p, now, live = p === current, if (i == onNow) first else Modifier) { onSelect(p) }
                 }
             }
         }
@@ -111,8 +113,7 @@ fun ScheduleList(programmes: List<ChannelProgramme>?, modifier: Modifier = Modif
 
 /** One programme of [ScheduleList]: its time (with the catch-up mark once it ended), title, On now, and a line about it. */
 @Composable
-private fun ScheduleRow(p: ChannelProgramme, now: Long, modifier: Modifier, onClick: () -> Unit) {
-    val live = p.isLive(now)
+private fun ScheduleRow(p: ChannelProgramme, now: Long, live: Boolean, modifier: Modifier, onClick: () -> Unit) {
     // A panel's row (see BoardPanel): filled with the accent colour while it has focus.
     BoardRow(onClick = onClick, modifier = modifier) {
         Row(Modifier.padding(horizontal = 14.bd, vertical = 8.bd), horizontalArrangement = Arrangement.spacedBy(12.dp)) {

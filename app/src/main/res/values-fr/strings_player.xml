@@ -90,6 +90,8 @@
     <string name="player_info_buffer">En mémoire tampon : %1$d s</string>
     <string name="player_info_download">Vitesse de téléchargement : %1$s</string>
     <string name="player_info_download_average">Vitesse moyenne de téléchargement : %1$s</string>
+    <string name="player_info_reconnect">Reconnexion à %1$s, après %2$d s sans image : le nouveau flux a envoyé %3$d s de vidéo en ses %4$d premières secondes</string>
+    <string name="player_info_reconnect_measuring">Reconnexion à %1$s, après %2$d s sans image : mesure en cours…</string>
     <string name="player_info_decoder">Décodeur vidéo : %1$s</string>
     <string name="player_info_dropped">Images perdues : %1$d</string>
     <string name="player_info_unknown">pas encore connu</string>

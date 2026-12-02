@@ -186,7 +186,7 @@ class CategoriesViewModel(private val c: AppContainer, private val playlistId: L
      */
     fun finish(firstRun: Boolean) {
         if (changed.isNotEmpty()) c.progressSync.syncSoon()
-        // The guide comes with it: a playlist that names its own (as the free TV does) has it added as it loads.
+        // The guide comes with it: a playlist that names its own (an M3U with url-tvg) has it added as it loads.
         if (firstRun) c.appScope.launch { c.sync.refreshNow(playlistId) } else c.sync.refreshFor(playlistId, changed)
         changed.clear()
     }

@@ -9,12 +9,9 @@
     <string name="settings_licences_title">Open source licences</string>
     <string name="settings_storage_help">Storage is managed automatically: old programmes are removed every day, logos are capped, and the database is compacted when needed.</string>
     <string name="settings_licence_link">Licence: %1$s, %2$s</string>
-    <string name="settings_welcome_intro">Add the TV service you subscribe to (an Xtream Codes login or an M3U playlist address), or start with free TV: channels streamed free by their broadcasters, and public-domain films and series. You can add the other at any time in Settings › Playlists.</string>
-    <string name="settings_welcome_free">Free TV, films and series</string>
     <string name="settings_backup_intro">Saves your playlists (with their logins), channel and category choices, favourites, TV guide sources and settings to a file. Copy it with a file manager app to keep it somewhere else. The file isn\'t encrypted, so keep it private.</string>
     <string name="settings_categories_intro">Only the categories you tick are downloaded, so lists load faster and use less storage.</string>
     <string name="settings_playlist_updated_detail">Its channels, TV guide, films and series are up to date.</string>
-    <string name="settings_playlist_add_free">+ Add free TV, films and series</string>
     <string name="settings_launcher_help">Continue watching in the home screen\'s Play Next row, and your favourite channels, movies and series as rows of their own. Restricted titles and channels never go there.</string>
     <string name="launcher_favourites">Favourite channels</string>
     <string name="settings_lib_tvprovider">Continue watching and favourites on the TV\'s home screen</string>

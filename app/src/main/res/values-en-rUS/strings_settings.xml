@@ -9,13 +9,9 @@
     <string name="settings_storage_help">Storage is managed automatically: old programs are removed every day, logos are capped, and the database is compacted when needed.</string>
     <!-- %1$s: a license's name, e.g. "Apache 2.0"; %2$s: its web address. -->
     <string name="settings_licence_link">License: %1$s, %2$s</string>
-    <!-- "Settings › Playlists" names the settings pages common_settings and settings_playlists_title (not overridden). -->
-    <string name="settings_welcome_intro">Add the TV service you subscribe to (an Xtream Codes login or an M3U playlist address), or start with free TV: channels streamed free by their broadcasters, and public-domain movies and series. You can add the other at any time in Settings › Playlists.</string>
-    <string name="settings_welcome_free">Free TV, movies and series</string>
     <string name="settings_backup_intro">Saves your playlists (with their logins), channel and category choices, favorites, TV guide sources and settings to a file. Copy it with a file manager app to keep it somewhere else. The file isn\'t encrypted, so keep it private.</string>
     <string name="settings_categories_intro">Only the categories you check are downloaded, so lists load faster and use less storage.</string>
     <string name="settings_playlist_updated_detail">Its channels, TV guide, movies and series are up to date.</string>
-    <string name="settings_playlist_add_free">+ Add free TV, movies and series</string>
     <string name="settings_launcher_help">Continue watching in the home screen\'s Play Next row, and your favorite channels, movies and series as rows of their own. Restricted titles and channels never go there.</string>
     <string name="launcher_favourites">Favorite channels</string>
     <string name="settings_lib_tvprovider">Continue watching and favorites on the TV\'s home screen</string>

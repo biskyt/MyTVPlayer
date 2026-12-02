@@ -10,8 +10,10 @@ import androidx.media3.common.util.UnstableApi
 import com.biskyt.mytvplayer.R
 import com.biskyt.mytvplayer.appString
 import com.biskyt.mytvplayer.player.PlaybackEngine
+import com.biskyt.mytvplayer.player.ReconnectLog
 import com.biskyt.mytvplayer.player.displayAddress
 import com.biskyt.mytvplayer.ui.common.displayLanguage
+import com.biskyt.mytvplayer.ui.common.formatTime
 import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
 import java.util.Locale
@@ -35,7 +37,18 @@ fun streamInfo(engine: PlaybackEngine, audioOutput: String): List<String> {
         player.videoDecoderCounters?.let { appString(R.string.player_info_dropped, it.droppedBufferCount) },
         appString(R.string.player_audio_output, audioOutput.ifEmpty { unknown }),
         appString(R.string.player_info_buffer, player.totalBufferedDuration / MS_PER_SECOND)
-    )
+    ) + engine.reconnects.entries.map(::reconnectLine)
+}
+
+/**
+ * "Reconnect at 21:40, after 20 s with no picture: the new stream sent 34 s of video in its first 5 s." Much more video
+ * than 5 s means that the server sent again what it holds of the channel, which plays again what was seen.
+ */
+private fun reconnectLine(r: ReconnectLog.Entry): String {
+    val at = formatTime(r.atMs)
+    val quiet = r.quietMs / MS_PER_SECOND
+    val sent = r.sentMs ?: return appString(R.string.player_info_reconnect_measuring, at, quiet)
+    return appString(R.string.player_info_reconnect, at, quiet, sent / MS_PER_SECOND, ReconnectLog.MEASURE_MS / MS_PER_SECOND)
 }
 
 /** For example "1920×1080 · avc1.4D4029 · 25 fps · HDR10 · 4.3 Mb/s". */

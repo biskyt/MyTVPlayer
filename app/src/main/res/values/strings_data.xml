@@ -36,7 +36,6 @@
     <string name="data_account_inactive">This account is not active</string>
 
     <!-- Errors adding or loading an M3U playlist ("M3U" is a file format: don't translate). -->
-    <string name="data_free_failed">Couldn\'t set up the free channels</string>
     <string name="data_playlist_save_failed">Couldn\'t save the playlist</string>
     <string name="data_playlist_address_invalid">Invalid playlist address</string>
     <!-- %1$d: the HTTP status code, e.g. 403. -->
@@ -105,8 +104,6 @@
     <string name="data_accent_silver">Silver</string>
     <!-- Name given to a new playlist when none is typed. Stored with the playlist, which the user can rename. -->
     <string name="data_playlist_default_name">My TV</string>
-    <!-- Name of the playlist of free channels the app offers to add. Stored with it; the user can rename it. -->
-    <string name="data_free_playlist_name">Free TV</string>
     <!-- Name of the TV guide that comes with a playlist, saved when the playlist is added. %1$s: the playlist's name. -->
     <string name="data_provider_guide_name">%1$s guide</string>
     <!-- Category for a playlist's entries that name no category of their own; kept apart from a playlist's own

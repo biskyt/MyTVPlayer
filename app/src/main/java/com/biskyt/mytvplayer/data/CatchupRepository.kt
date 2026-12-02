@@ -7,6 +7,7 @@ import com.biskyt.mytvplayer.core.m3u.M3uCatchup
 import com.biskyt.mytvplayer.core.xtream.CatchupFill
 import com.biskyt.mytvplayer.core.xtream.CatchupListing
 import com.biskyt.mytvplayer.core.xtream.CatchupProgramme
+import com.biskyt.mytvplayer.core.xtream.timeshiftStartMs
 import com.biskyt.mytvplayer.data.db.ChannelEntity
 import com.biskyt.mytvplayer.data.db.PlaylistEntity
 import java.io.IOException
@@ -86,6 +87,13 @@ class CatchupRepository(
         val minutes = ((clock() - startMs) / 60_000).toInt().coerceAtLeast(1) + 1
         return playlists.client(p).catchupUrl(ch.streamId, startMs, listing, minutes)
     }
+
+    /**
+     * Where the stream of [url] for [startMs] really starts. A provider's timeshift address names only the minute, so
+     * its stream starts up to 59 s before [startMs]; an M3U catch-up starts where asked.
+     */
+    fun streamStart(p: PlaylistEntity, listing: CatchupListing, startMs: Long): Long =
+        if (p.isM3u) startMs else timeshiftStartMs(startMs, listing.serverOffsetAt(startMs))
 
     companion object {
         const val DAY_MS = 24 * 3_600_000L

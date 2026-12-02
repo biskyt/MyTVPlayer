@@ -25,7 +25,6 @@
     <string name="data_xtream_invalid_address">Endereço do servidor inválido</string>
     <string name="data_account_inactive">Esta conta não está ativa</string>
 
-    <string name="data_free_failed">Não foi possível configurar os canais gratuitos</string>
     <string name="data_playlist_save_failed">Não foi possível salvar a playlist</string>
     <string name="data_playlist_address_invalid">Endereço da playlist inválido</string>
     <string name="data_playlist_refused">O servidor recusou o download da playlist (erro %1$d)</string>
@@ -82,7 +81,6 @@
     <string name="data_accent_pink">Rosa</string>
     <string name="data_accent_silver">Prata</string>
     <string name="data_playlist_default_name">Minha TV</string>
-    <string name="data_free_playlist_name">TV grátis</string>
     <string name="data_provider_guide_name">Guia de %1$s</string>
     <string name="data_ungrouped">Sem categoria</string>
 </resources>
