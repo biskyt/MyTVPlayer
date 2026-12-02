@@ -165,6 +165,8 @@
     <string name="settings_playlist_updated_guides_failed">%1$s atualizada, mas não foi possível carregar alguns guias</string>
     <string name="settings_playlist_update_failed">Não foi possível atualizar %1$s</string>
     <string name="settings_playlist_in_use">EM USO</string>
+    <string name="settings_playlist_connections_in_use">Conexões em uso: %1$d de %2$d</string>
+    <string name="settings_playlist_connections_allowed">Conexões permitidas: %1$d</string>
     <string name="settings_playlist_update_now">Atualizar agora</string>
     <string name="settings_playlist_edit">Editar</string>
     <string name="settings_playlist_add">+ Adicionar playlist</string>

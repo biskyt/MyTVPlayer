@@ -10,6 +10,7 @@ import com.biskyt.mytvplayer.core.net.ProxyCheck
 import com.biskyt.mytvplayer.core.net.ProxyClients
 import com.biskyt.mytvplayer.core.net.ProxySettings
 import com.biskyt.mytvplayer.core.net.ServerReply
+import com.biskyt.mytvplayer.core.xtream.XtreamAccount
 import com.biskyt.mytvplayer.core.xtream.XtreamCategory
 import com.biskyt.mytvplayer.core.xtream.XtreamClient
 import com.biskyt.mytvplayer.core.xtream.XtreamCredentials
@@ -98,23 +99,29 @@ class PlaylistRepository(
      */
     @Suppress("TooGenericExceptionCaught", "SwallowedException") // any failure (network, odd answers) leaves it as it was
     private suspend fun refreshAccount(p: PlaylistEntity) {
-        val client = if (p.isM3u) {
-            xtreamLoginIn(p.server)?.let { (server, user, pass) ->
-                client(server, user, pass, p.proxy)
-            }
-        } else {
-            client(p)
-        }
         // A plain M3U link has no account (e.g. one that used to be a provider's link): nothing to show.
-        if (client == null) return playlists.setAccount(p.id, null, null)
-        val account = try {
-            client.account()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            return
-        }
+        if (accountClient(p) == null) return playlists.setAccount(p.id, null, null)
+        val account = account(p) ?: return
         playlists.setAccount(p.id, account.expiresAtEpochSec, account.maxConnections)
+    }
+
+    /** The client of [p]'s provider account, or null for a plain M3U link. */
+    private fun accountClient(p: PlaylistEntity) = if (p.isM3u) {
+        xtreamLoginIn(p.server)?.let { (server, user, pass) -> client(server, user, pass, p.proxy) }
+    } else {
+        client(p)
+    }
+
+    /**
+     * [p]'s provider account now: the connections it allows, and how many are open on all devices. Null for a plain
+     * M3U link, or when the provider does not answer.
+     */
+    suspend fun account(p: PlaylistEntity): XtreamAccount? = try {
+        accountClient(p)?.account()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (ignored: Exception) {
+        null // no answer: the page shows what was stored
     }
 
     /** Checks the login works; throws XtreamException with a readable message otherwise. */

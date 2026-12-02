@@ -70,6 +70,11 @@ class FakeProvider(val now: Long = System.currentTimeMillis()) : Dispatcher() {
     /** Live channels whose MPEG-TS address fails with a server error, while their HLS address answers. */
     var liveTsFails = false
 
+    /** The account's connections: those it allows, and those open now (on every device). */
+    @Volatile var maxConnections = 1
+
+    @Volatile var activeConnections = 0
+
     /** The guide (xmltv.php) fails with a server error. */
     var guideFails = false
 
@@ -208,7 +213,8 @@ class FakeProvider(val now: Long = System.currentTimeMillis()) : Dispatcher() {
             }
             url.encodedPath.endsWith("get.php") -> MockResponse().setBody(m3u)
             url.queryParameter("action") == null -> MockResponse().setBody(
-                """{"user_info":{"auth":1,"status":"Active","exp_date":"1900000000","max_connections":"1"}}""",
+                """{"user_info":{"auth":1,"status":"Active","exp_date":"1900000000","max_connections":"$maxConnections",""" +
+                    """"active_cons":$activeConnections}}""",
             )
             url.queryParameter("action") == "get_live_categories" ->
                 MockResponse().setBody(

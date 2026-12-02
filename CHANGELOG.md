@@ -3,6 +3,9 @@
 Each version's section becomes its GitHub release notes, so it is written for the people using the app: plain
 English, one bullet of one sentence per change.
 
+## 1.47.0
+- The playlists page shows how many of a provider account's connections are in use on all devices.
+
 ## 1.46.0
 - Automatic guide matching uses the best match, and the order of the guides decides only between equal matches.
 - A channel whose name starts with a country, such as "USA:", is less likely to match a guide of another country.

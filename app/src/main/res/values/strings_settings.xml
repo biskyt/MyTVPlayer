@@ -218,6 +218,8 @@
     <string name="settings_playlist_update_failed">Couldn\'t update %1$s</string>
     <!-- A small label on the playlist being used, in capitals. Keep it short. -->
     <string name="settings_playlist_in_use">IN USE</string>
+    <string name="settings_playlist_connections_in_use">Connections in use: %1$d of %2$d</string>
+    <string name="settings_playlist_connections_allowed">Connections allowed: %1$d</string>
     <!-- Buttons. -->
     <string name="settings_playlist_update_now">Update now</string>
     <string name="settings_playlist_edit">Edit</string>
