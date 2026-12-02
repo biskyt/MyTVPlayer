@@ -44,6 +44,7 @@ class XtreamClientTest {
         assertTrue(account.active)
         assertEquals(1_800_000_000L, account.expiresAtEpochSec)
         assertEquals(2, account.maxConnections)
+        assertEquals(0, account.activeConnections)
         val url = server.takeRequest().requestUrl!!
         assertEquals("user one", url.queryParameter("username"))
         assertEquals("p@ss", url.queryParameter("password"))

@@ -13,7 +13,9 @@ data class XtreamCredentials(val server: String, val username: String, val passw
 data class XtreamAccount(
     val active: Boolean,
     val expiresAtEpochSec: Long?,
-    val maxConnections: Int?
+    val maxConnections: Int?,
+    /** The streams open on the account now, on every device (the panel's `active_cons`). */
+    val activeConnections: Int? = null
 )
 
 data class XtreamCategory(val id: String, val name: String)
@@ -88,6 +90,7 @@ internal fun JsonElement.toAccount(): XtreamAccount? {
     return XtreamAccount(
         active = info.str("auth") == "1" && (info.str("status")?.equals("Active", ignoreCase = true) ?: true),
         expiresAtEpochSec = info.long("exp_date"),
-        maxConnections = info.int("max_connections")
+        maxConnections = info.int("max_connections"),
+        activeConnections = info.int("active_cons")
     )
 }

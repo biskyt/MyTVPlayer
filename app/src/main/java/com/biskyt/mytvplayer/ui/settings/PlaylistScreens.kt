@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -36,6 +37,7 @@ import com.biskyt.mytvplayer.core.net.ProxyCheck
 import com.biskyt.mytvplayer.core.net.ProxySettings
 import com.biskyt.mytvplayer.core.net.ProxyType
 import com.biskyt.mytvplayer.core.net.PublicIp
+import com.biskyt.mytvplayer.core.xtream.XtreamAccount
 import com.biskyt.mytvplayer.data.db.PlaylistEntity
 import com.biskyt.mytvplayer.data.db.proxy
 import com.biskyt.mytvplayer.data.db.withProxy
@@ -80,6 +82,26 @@ class PlaylistsViewModel(private val c: AppContainer) : ViewModel() {
     }
 
     private val work = WorkRunner(c.appScope, viewModelScope, c.sync.state)
+
+    /**
+     * Each provider account's connections, asked for once while this page is open, and again when its login changes
+     * (the owner, 2026-12-02): to see if another device uses them all.
+     */
+    val accounts = mutableStateMapOf<Long, XtreamAccount>()
+
+    init {
+        val asked = HashMap<Long, List<String>>()
+        viewModelScope.launch {
+            c.playlists.observePlaylists().collect { list ->
+                for (p in list) {
+                    val login = listOf(p.server, p.username, p.password)
+                    if (asked.put(p.id, login) == login) continue
+                    accounts.remove(p.id)
+                    launch { c.playlists.account(p)?.let { if (asked[p.id] == login) accounts[p.id] = it } }
+                }
+            }
+        }
+    }
 
     /** Progress and the outcome of the last update from this page. */
     val status: WorkStatus? get() = work.status
@@ -158,6 +180,8 @@ fun PlaylistsScreen() {
                         Column(Modifier.padding(start = 14.dp).weight(1f)) {
                             Text(p.name, style = MaterialTheme.typography.titleMedium)
                             Muted(playlistDetails(p))
+                            val account = vm.accounts[p.id]
+                            connectionsText(account?.activeConnections, account?.maxConnections ?: p.maxConnections)?.let { Muted(it) }
                             expiry(p.expiresAt)?.let {
                                 Text(
                                     expiryText(it),
@@ -201,6 +225,14 @@ fun PlaylistsScreen() {
         vm.freeError?.let { item { Text(it, style = MaterialTheme.typography.bodyLarge, color = Palette.warning) } }
         item { Muted(stringResource(R.string.settings_playlist_select_hint)) }
     }
+}
+
+/** "Connections in use: 1 of 3", or "Connections allowed: 3" until the count in use is known; null for no limit known. */
+@Composable
+private fun connectionsText(active: Int?, allowed: Int?): String? = when {
+    allowed == null || allowed <= 0 -> null
+    active == null -> stringResource(R.string.settings_playlist_connections_allowed, allowed)
+    else -> stringResource(R.string.settings_playlist_connections_in_use, active, allowed)
 }
 
 /** How near a provider's expiry date is: past, today, within [EXPIRY_WARNING_DAYS] days, or later. */
