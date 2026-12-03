@@ -858,7 +858,7 @@ class EpgRepository(
         val job = if (mode == ImportMode.CHOICES) currentCoroutineContext()[Job] else null
         // A choice's few channels are written at the end, all or nothing: stopped part-way, it leaves none, so they
         // are not taken as stored (see readOnNow, applyMapping).
-        val savingMs = ProgrammeWriter(epg, programmeBatch).write({
+        val savingMs = ProgrammeWriter(db, programmeBatch, stored = epg.hasProgrammes(sourceId)).write({
             open(sourceId, onProgress)
         }, allAtEnd = mode == ImportMode.CHOICES) { input, add ->
             parser.parse(input, wantProgrammes = {

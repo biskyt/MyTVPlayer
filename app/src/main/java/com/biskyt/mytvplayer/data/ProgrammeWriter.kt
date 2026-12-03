@@ -1,6 +1,8 @@
 package com.biskyt.mytvplayer.data
 
-import com.biskyt.mytvplayer.data.db.EpgDao
+import androidx.room.withTransaction
+import androidx.sqlite.db.SupportSQLiteStatement
+import com.biskyt.mytvplayer.data.db.AppDatabase
 import com.biskyt.mytvplayer.data.db.ProgrammeEntity
 import java.io.InputStream
 import kotlinx.coroutines.Dispatchers
@@ -12,7 +14,14 @@ import kotlinx.coroutines.launch
  * Writes a guide's programmes to the database in batches of [batchSize], on another thread while they are read (see
  * EpgRepository.importProgrammes). The file is unpacked on a third (see EpgRepository.open, and ReadAhead).
  */
-internal class ProgrammeWriter(private val epg: EpgDao, private val batchSize: Int) {
+internal class ProgrammeWriter(
+    private val db: AppDatabase,
+    private val batchSize: Int,
+    /** Whether the guide has programmes stored already: if not, none can be stored as it is (see [write]). */
+    private val stored: Boolean = true
+) {
+    private val epg = db.epg()
+
     /**
      * Opens the file with [open] and lets [read] go through it, giving its rows to `add`. With [allAtEnd], all are
      * written once the reading is done. Returns how long the writes took, in ms (they overlap with the reading).
@@ -29,7 +38,7 @@ internal class ProgrammeWriter(private val epg: EpgDao, private val batchSize: I
             val writer = launch(Dispatchers.IO) {
                 for (rows in writes) {
                     val started = System.nanoTime()
-                    epg.insertProgrammes(rows)
+                    write(rows)
                     savingNs += System.nanoTime() - started
                 }
             }
@@ -52,7 +61,47 @@ internal class ProgrammeWriter(private val epg: EpgDao, private val batchSize: I
         return savingNs / 1_000_000
     }
 
+    /**
+     * Writes [rows] (programmes read again carry a new stamp). A programme stored already as it is gets only the new
+     * stamp: it stays where it is, and so do its index entries. Written in full, each was deleted and added again with
+     * both its indexes, so an update wrote about 1.5 times what the first load did. On a TV's flash memory, the writes
+     * are much of an update's time. Plain UPDATE and INSERT: SQLite 3.9 (Android 7.1) has them.
+     */
+    private suspend fun write(rows: List<ProgrammeEntity>) = db.withTransaction {
+        val changed = if (stored) {
+            db.openHelper.writableDatabase.compileStatement(RESTAMP).use { restamp -> rows.filter { restamp.restamp(it) == 0 } }
+        } else {
+            rows
+        }
+        if (changed.isNotEmpty()) epg.insertProgrammes(changed)
+    }
+
+    /** Gives [p] its new stamp if it is stored as it is; returns 0 if not (it is new, or changed). */
+    private fun SupportSQLiteStatement.restamp(p: ProgrammeEntity): Int {
+        clearBindings()
+        bindLong(1, p.stamp)
+        bindLong(2, p.sourceId)
+        bindString(3, p.xmlId)
+        bindLong(4, p.startMs)
+        bindLong(5, p.stopMs)
+        bindString(6, p.title)
+        bindOrNull(7, p.subtitle)
+        bindOrNull(8, p.description)
+        bindLong(9, p.kind.toLong())
+        bindOrNull(10, p.season)
+        bindOrNull(11, p.episode)
+        return executeUpdateDelete()
+    }
+
+    private fun SupportSQLiteStatement.bindOrNull(i: Int, v: String?) = if (v == null) bindNull(i) else bindString(i, v)
+
+    private fun SupportSQLiteStatement.bindOrNull(i: Int, v: Int?) = if (v == null) bindNull(i) else bindLong(i, v.toLong())
+
     private companion object {
+        /** `IS` compares nulls as equal values. */
+        const val RESTAMP = """UPDATE programme SET stamp = ? WHERE sourceId = ? AND xmlId = ? AND startMs = ? AND stopMs = ?
+            AND title = ? AND subtitle IS ? AND description IS ? AND kind = ? AND season IS ? AND episode IS ?"""
+
         /**
          * Batches read but not yet written, at most: the reading waits for the database beyond this. With the one being
          * written and the one being filled, about 5 MB at most (see PROGRAMME_BATCH).

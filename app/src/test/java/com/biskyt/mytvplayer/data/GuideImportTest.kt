@@ -12,6 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -66,6 +67,31 @@ class GuideImportTest {
         epg.importAll(listOf(id))
         val again = epg.programmes(id, listOf(101), now - 3_600_000, now + 50 * 3_600_000).getValue(101)
         assertEquals(first.map { it.startMs to it.title }, again.map { it.startMs to it.title })
+    }
+
+    @Test
+    fun `an update writes again only the programmes that changed`() = runBlocking {
+        val id = playlists.add("Home", provider.url, "me", "secret")
+        playlists.syncChannels(id)
+        epg.importAll(listOf(id))
+        val before = storedRows()
+        provider.nextTitle = mapOf("one.uk" to "Changed")
+        epg.importAll(listOf(id))
+        val after = storedRows()
+
+        assertEquals(before.keys, after.keys)
+        // A row written again gets a new rowid: those unchanged keep theirs, with only the new stamp.
+        val rewritten = after.filter { (key, row) -> row.first != before.getValue(key).first }.keys
+        val next = after.keys.single { (xmlId, startMs) -> xmlId == "one.uk" && after.getValue(xmlId to startMs).second == "Changed" }
+        assertEquals(setOf(next), rewritten)
+        assertEquals(1, after.values.map { it.third }.distinct().size) // one stamp: none is removed by the clean-up
+    }
+
+    /** Each stored programme, by guide channel and start: its rowid, title and stamp. */
+    private suspend fun storedRows() = withContext(Dispatchers.IO) {
+        db.query("SELECT xmlId, startMs, rowid, title, stamp FROM programme", null).use { c ->
+            buildMap { while (c.moveToNext()) put(c.getString(0) to c.getLong(1), Triple(c.getLong(2), c.getString(3), c.getLong(4))) }
+        }
     }
 
     @Test
