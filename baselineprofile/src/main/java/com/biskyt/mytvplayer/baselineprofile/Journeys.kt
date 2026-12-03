@@ -31,7 +31,10 @@ fun MacrobenchmarkScope.setUpPlaylist() {
         ?: throw AssertionError("Neither Welcome nor Home showed. On screen: ${screen.onScreen()}")
     if (shown == ADD_PROVIDER) {
         screen.click(ADD_PROVIDER)
-        screen.click("M3U playlist URL")
+        // As on a TV: the remote's OK on the choice (its accessibility click did not switch it on the emulator).
+        screen.focus("M3U playlist URL")
+        device.pressDPadCenter()
+        screen.waitFor("https://example.com/playlist.m3u")
         // The address box opens for typing when clicked (its hint is its text until then).
         screen.click("https://example.com/playlist.m3u")
         screen.type(TestPlaylist.url)
