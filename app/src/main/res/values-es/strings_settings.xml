@@ -30,6 +30,8 @@
     <string name="settings_passthrough_help">Envía Dolby / DTS / Atmos a tu barra de sonido o TV para que lo decodifique. Desactívalo si no tienes sonido.</string>
     <string name="settings_surround_dolby">Enviar el sonido envolvente como Dolby Digital</string>
     <string name="settings_surround_dolby_help">Convierte AAC 5.1 en Dolby Digital 5.1, para una barra de sonido o un receptor que no puede decodificar AAC multicanal.</string>
+    <string name="settings_match_frame_rate">Ajustar la frecuencia de imagen</string>
+    <string name="settings_match_frame_rate_help">Cambia la frecuencia de actualización de la pantalla según el vídeo. La pantalla puede quedarse en negro un momento con el cambio.</string>
     <string name="settings_subtitles">Subtítulos predeterminados</string>
     <string name="settings_subtitles_help">Solo forzados muestra subtítulos solo para los diálogos en otro idioma</string>
     <string name="settings_subtitles_forced_only">Solo forzados</string>

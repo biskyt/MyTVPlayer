@@ -135,5 +135,6 @@
     <string name="player_info_reconnect_measuring">Reconnect at %1$s, after %2$d s with no picture: measuring…</string>
     <string name="player_info_decoder">Video decoder: %1$s</string>
     <string name="player_info_dropped">Dropped frames: %1$d</string>
+    <string name="player_info_screen">Screen: %1$s at %2$s Hz. Rates at this size: %3$s Hz</string>
     <string name="player_info_unknown">not known yet</string>
 </resources>

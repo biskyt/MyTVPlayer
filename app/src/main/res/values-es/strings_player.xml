@@ -94,5 +94,6 @@
     <string name="player_info_reconnect_measuring">Reconexión a las %1$s, tras %2$d s sin imagen: midiendo…</string>
     <string name="player_info_decoder">Decodificador de vídeo: %1$s</string>
     <string name="player_info_dropped">Fotogramas perdidos: %1$d</string>
+    <string name="player_info_screen">Pantalla: %1$s a %2$s Hz. Frecuencias a este tamaño: %3$s Hz</string>
     <string name="player_info_unknown">aún no se sabe</string>
 </resources>

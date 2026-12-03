@@ -2,6 +2,7 @@
 
 package com.biskyt.mytvplayer.ui.player
 
+import android.view.Display
 import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.Format
@@ -11,7 +12,9 @@ import com.biskyt.mytvplayer.R
 import com.biskyt.mytvplayer.appString
 import com.biskyt.mytvplayer.player.PlaybackEngine
 import com.biskyt.mytvplayer.player.ReconnectLog
+import com.biskyt.mytvplayer.player.ScreenModes
 import com.biskyt.mytvplayer.player.displayAddress
+import com.biskyt.mytvplayer.player.screenModes
 import com.biskyt.mytvplayer.ui.common.displayLanguage
 import com.biskyt.mytvplayer.ui.common.formatTime
 import java.text.DecimalFormat
@@ -20,11 +23,11 @@ import java.util.Locale
 
 /**
  * The lines of the Stream info panel: the stream's address, its video and audio, the download speed now and on
- * average, the video decoder and its dropped frames, the audio output and the buffer. It helps to find why a stream
- * plays badly or not at all. All of it is what the player knows already: nothing more is asked of the stream. The
- * codec names and units are technical, so they are not translated.
+ * average, the video decoder and its dropped frames, the screen's mode, the audio output and the buffer. It helps to
+ * find why a stream plays badly or not at all. All of it is what the player knows already: nothing more is asked of
+ * the stream. The codec names and units are technical, so they are not translated.
  */
-fun streamInfo(engine: PlaybackEngine, audioOutput: String): List<String> {
+fun streamInfo(engine: PlaybackEngine, audioOutput: String, display: Display?): List<String> {
     val player = engine.player
     val unknown = appString(R.string.player_info_unknown)
     return listOfNotNull(
@@ -35,6 +38,7 @@ fun streamInfo(engine: PlaybackEngine, audioOutput: String): List<String> {
         appString(R.string.player_info_download_average, engine.downloadRate.averageBps()?.let(::rate) ?: unknown),
         engine.videoDecoder?.let { appString(R.string.player_info_decoder, it) },
         player.videoDecoderCounters?.let { appString(R.string.player_info_dropped, it.droppedBufferCount) },
+        display?.let { screenLine(it.screenModes()) },
         appString(R.string.player_audio_output, audioOutput.ifEmpty { unknown }),
         appString(R.string.player_info_buffer, player.totalBufferedDuration / MS_PER_SECOND)
     ) + engine.reconnects.entries.map(::reconnectLine)
@@ -50,6 +54,17 @@ private fun reconnectLine(r: ReconnectLog.Entry): String {
     val sent = r.sentMs ?: return appString(R.string.player_info_reconnect_measuring, at, quiet)
     return appString(R.string.player_info_reconnect, at, quiet, sent / MS_PER_SECOND, ReconnectLog.MEASURE_MS / MS_PER_SECOND)
 }
+
+/**
+ * "Screen: 1920×1080 at 50 Hz. Rates at this size: 23.98, 24, 25, 50, 59.94, 60 Hz." It shows if the TV offers the rates
+ * that frame-rate matching needs (see MatchFrameRate). It shows also while that setting is off.
+ */
+internal fun screenLine(modes: ScreenModes): String = appString(
+    R.string.player_info_screen,
+    "${modes.current.width}×${modes.current.height}",
+    number(modes.current.refreshRate.toDouble()),
+    modes.ratesAtThisSize.joinToString(", ") { number(it.toDouble()) }
+)
 
 /** For example "1920×1080 · avc1.4D4029 · 25 fps · HDR10 · 4.3 Mb/s". */
 private fun videoDetails(f: Format) = listOfNotNull(
