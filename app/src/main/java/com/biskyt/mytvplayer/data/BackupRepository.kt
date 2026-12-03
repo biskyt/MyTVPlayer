@@ -120,7 +120,6 @@ class BackupRepository(
         val hasPlaylists = sync.whileIdle {
             apply(backup).also {
                 epg.forgetDownloads()
-                sync.forgetLists()
                 // The old lists and guides are gone: give their space back before downloading again (optional, so
                 // a failure here mustn't fail the restore).
                 try {
@@ -158,6 +157,7 @@ class BackupRepository(
         // With a PIN set, a restore can't lift restrictions: the ones here stay too, with the hide settings.
         val keep = if (now.pinHash.isEmpty()) emptySet() else dao.categories().filter { it.restricted }.mapTo(HashSet()) { it.key() }
         db.withTransaction {
+            // Also the list keys (list_sum): the next refresh reads every list.
             db.clearEveryTable()
             dao.insert(
                 // Never downloaded on this TV: zero times make everything refresh straight away.

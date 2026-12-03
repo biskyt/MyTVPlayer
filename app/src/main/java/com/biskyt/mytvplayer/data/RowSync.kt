@@ -32,9 +32,6 @@ class RowSync<E>(
     /** The number of rows listed so far. */
     val count get() = batch.count
 
-    /** The number of different rows listed so far: after [deleteStale], the number of rows stored. */
-    val rows get() = listed.size
-
     suspend fun add(item: E) {
         listed += id(item)
         batch.add(item)

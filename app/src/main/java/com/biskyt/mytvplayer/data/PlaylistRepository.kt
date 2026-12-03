@@ -57,15 +57,13 @@ class PlaylistRepository(
     private val categoryStore: CategoryStore,
     /** One client for each playlist proxy (see PlaylistEntity.proxy), shared with the guides and the player. */
     val proxies: ProxyClients = ProxyClients(http),
-    /** The keys of the Xtream lists that each playlist's last refresh wrote (see XtreamLists). */
-    val listSums: ListSums = ListSums(workDir.resolveSibling("lists")),
 ) {
     private val playlists = db.playlists()
     private val categories = db.categories()
     private val channels = db.channels()
 
     /** Reads an Xtream refresh's lists, only those that changed since the last refresh. */
-    val lists = XtreamLists(categoryStore, listSums, workDir, ::prepareWorkDir)
+    val lists = XtreamLists(categoryStore, db.listSums(), workDir, ::prepareWorkDir)
 
     fun observePlaylists(): Flow<List<PlaylistEntity>> = playlists.observeAll()
 
@@ -217,14 +215,18 @@ class PlaylistRepository(
 
     suspend fun update(p: PlaylistEntity) {
         val old = playlists.get(p.id)
-        if (old != null && (old.server != p.server || old.username != p.username || old.password != p.password || old.proxy != p.proxy)) {
+        val moved = old != null &&
+            (old.server != p.server || old.username != p.username || old.password != p.password || old.proxy != p.proxy)
+        if (moved) {
             testConnection(p.isM3u, p.server, p.username, p.password, p.proxy)
             // Perhaps another provider now: what the old one fell back to may not apply.
             settings.forgetStreamFormat(p.id)
-            // Another provider or login: read every list again.
-            listSums.forget(p.id)
         }
-        playlists.upsert(p)
+        db.withTransaction {
+            // Another provider or login: the next refresh reads every list.
+            if (moved) db.listSums().forgetPlaylist(p.id)
+            playlists.upsert(p)
+        }
     }
 
     /**
@@ -238,6 +240,8 @@ class PlaylistRepository(
                 CAT_MOVIE -> db.vod().deleteMovieCategory(cat.playlistId, cat.categoryId)
                 else -> db.vod().deleteSeriesCategory(cat.playlistId, cat.categoryId)
             }
+            // The rows of the list are not all there now: if the category is ticked again, the next refresh reads it.
+            db.listSums().forget(cat.playlistId, cat.type)
             db.categories().refreshCounts(cat.playlistId, cat.type)
         }
     }
@@ -257,12 +261,12 @@ class PlaylistRepository(
             playlists.deleteTombstones(id)
             playlists.deleteVodFavourites(id)
             db.choices().deletePlaylist(id)
+            // Also deletes its list keys (list_sum: ON DELETE CASCADE).
             playlists.delete(id)
         }
         db.epg().providerSource(id)?.let { epg.removeSource(it.id) }
         epg.clearUnused()
         settings.forgetStreamFormat(id)
-        listSums.forget(id)
         val next = playlists.all().firstOrNull()?.id ?: 0
         if (settings.current().activePlaylistId == id) settings.update { it.copy(activePlaylistId = next) }
     }
@@ -295,15 +299,13 @@ class PlaylistRepository(
         val client = client(p)
         val categoriesChanged = refreshCategories(playlistId)
         val out = ChannelWriter(playlistId, onProgress)
-        val stored = channels.count(playlistId)
         val key = lists.readIfChanged(
             playlistId,
             CAT_LIVE,
             client,
             XtreamList.LIVE,
             client::liveStreams,
-            XtreamLiveStream::categoryId,
-            stored
+            XtreamLiveStream::categoryId
         ) { s ->
             out.add(
                 ChannelEntity(
@@ -314,8 +316,7 @@ class PlaylistRepository(
                 )
             )
         }
-        val count = out.finish(key != null, categoriesChanged, stored)
-        key?.let { lists.save(playlistId, CAT_LIVE, it, out.rows) }
+        val count = out.finish(key != null, categoriesChanged) { key?.let { lists.save(playlistId, CAT_LIVE, it) } }
         epg.ensureProviderSource(p, client.xmltvUrl())
         return count
     }
@@ -388,23 +389,24 @@ class PlaylistRepository(
 
         suspend fun add(ch: ChannelEntity) = batch.add(ch)
 
-        /** The channels stored once [finish] deleted those not listed. */
-        val rows get() = batch.rows
-
         /**
-         * After the channels were [read], or not (none changed: [stored] channels are there). Returns the number of
-         * channels. The category counts can change only when channels were read or [categoriesChanged].
+         * After the channels were [read], or not (none changed). Returns the number of channels. The category counts can
+         * change only when channels were read or [categoriesChanged]. [written] runs after a read, in the transaction
+         * that deletes the channels not listed.
          */
-        suspend fun finish(read: Boolean, categoriesChanged: Boolean, stored: Int = 0): Int {
+        suspend fun finish(read: Boolean, categoriesChanged: Boolean, written: suspend () -> Unit = {}): Int {
             batch.flush()
             if (read || categoriesChanged) {
                 db.withTransaction {
-                    if (read) batch.deleteStale()
+                    if (read) {
+                        batch.deleteStale()
+                        written()
+                    }
                     categories.refreshCounts(playlistId, CAT_LIVE)
                 }
             }
             playlists.setLastSync(playlistId, stamp)
-            return if (read) batch.count else stored
+            return if (read) batch.count else channels.count(playlistId)
         }
     }
 
@@ -434,10 +436,11 @@ class PlaylistRepository(
     /**
      * Makes [workDir], and deletes its files older than [KEEP_DOWNLOAD_MS]: M3U copies, and Xtream lists left by a refresh
      * that the system stopped part way. Old copies are only deleted well after they stop being reused, so a slow reader
-     * never loses its file.
+     * never loses its file. Also deletes the folder of list keys that versions before the list_sum table kept.
      */
     private fun prepareWorkDir() {
         workDir.mkdirs()
+        workDir.resolveSibling("lists").deleteRecursively()
         val old = System.currentTimeMillis() - KEEP_DOWNLOAD_MS
         workDir.listFiles()?.forEach { if (it.lastModified() < old) it.delete() }
     }

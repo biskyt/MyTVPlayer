@@ -999,9 +999,6 @@ interface VodDao {
     @Query("SELECT streamId FROM movie WHERE playlistId = :pid")
     suspend fun movieIds(pid: Long): List<Long>
 
-    @Query("SELECT COUNT(*) FROM movie WHERE playlistId = :pid")
-    suspend fun movieRowCount(pid: Long): Int
-
     @Query("DELETE FROM movie WHERE playlistId = :pid AND streamId IN (:ids)")
     suspend fun deleteMovieIds(pid: Long, ids: List<Long>)
 
@@ -1010,9 +1007,6 @@ interface VodDao {
 
     @Query("SELECT seriesId FROM series WHERE playlistId = :pid")
     suspend fun seriesIds(pid: Long): List<Long>
-
-    @Query("SELECT COUNT(*) FROM series WHERE playlistId = :pid")
-    suspend fun seriesRowCount(pid: Long): Int
 
     @Query("DELETE FROM series WHERE playlistId = :pid AND seriesId IN (:ids)")
     suspend fun deleteSeriesIds(pid: Long, ids: List<Long>)
@@ -1242,3 +1236,20 @@ interface SyncChoiceDao {
 private const val GUIDE_ORDER =
     "SELECT l.sourceId FROM playlist_epg_source l JOIN epg_source s ON s.id = l.sourceId WHERE l.playlistId = :pid " +
         "ORDER BY l.position, s.playlistId IS NULL, l.sourceId"
+
+/** The keys of the Xtream lists that each playlist's last refresh wrote (see ListSumEntity). */
+@Dao
+interface ListSumDao {
+    @Query("SELECT listKey FROM list_sum WHERE playlistId = :pid AND type = :type")
+    suspend fun key(pid: Long, type: String): Long?
+
+    /** Saves the key only while the playlist is there: a playlist deleted during its refresh gets no key. */
+    @Query("INSERT OR REPLACE INTO list_sum (playlistId, type, listKey) SELECT id, :type, :key FROM playlist WHERE id = :pid")
+    suspend fun save(pid: Long, type: String, key: Long)
+
+    @Query("DELETE FROM list_sum WHERE playlistId = :pid AND type = :type")
+    suspend fun forget(pid: Long, type: String)
+
+    @Query("DELETE FROM list_sum WHERE playlistId = :pid")
+    suspend fun forgetPlaylist(pid: Long)
+}

@@ -2,6 +2,7 @@ package com.biskyt.mytvplayer.data.db
 
 import androidx.room.ColumnInfo
 import androidx.room.Entity
+import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import kotlinx.serialization.Serializable
@@ -48,6 +49,19 @@ data class PlaylistEntity(
     /** Channels are refreshed in the background when the last download is older than this. */
     fun isStale(now: Long = System.currentTimeMillis()) = now - lastSyncAt > 12 * 3_600_000L
 }
+
+/**
+ * The key of an Xtream list (live channels, films or series) that the last refresh of a playlist wrote (see
+ * XtreamLists). [type] is a category type ([CAT_LIVE], [CAT_MOVIE] or [CAT_SERIES]). A refresh that finds the same key
+ * does not read the list. The key is deleted with its playlist, and when the playlist's address, login or proxy
+ * changes, so that the next refresh reads every list.
+ */
+@Entity(
+    tableName = "list_sum",
+    primaryKeys = ["playlistId", "type"],
+    foreignKeys = [ForeignKey(PlaylistEntity::class, ["id"], ["playlistId"], onDelete = ForeignKey.CASCADE)]
+)
+data class ListSumEntity(val playlistId: Long, val type: String, val listKey: Long)
 
 /** What a category holds. */
 const val CAT_LIVE = "live"

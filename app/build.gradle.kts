@@ -101,6 +101,8 @@ android {
 
     // Room's exported schemas, so migration tests can open old database versions.
     sourceSets["debug"].assets.srcDir("$projectDir/schemas")
+    // And in the emulator tests' own package, where MigrationTestHelper looks for them (MigrationDeviceTest).
+    sourceSets["androidTest"].assets.srcDir("$projectDir/schemas")
     // Test code that both the JVM tests and the emulator tests use: the Compose rules (testutil/ComposeRules.kt).
     sourceSets["test"].kotlin.srcDir("src/sharedTest/java")
     sourceSets["androidTest"].kotlin.srcDir("src/sharedTest/java")
@@ -204,4 +206,5 @@ dependencies {
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.okhttp.mockwebserver)
     androidTestImplementation(libs.coroutines.test)
+    androidTestImplementation(libs.room.testing)
 }

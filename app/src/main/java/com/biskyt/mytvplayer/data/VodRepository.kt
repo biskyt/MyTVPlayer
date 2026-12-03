@@ -359,7 +359,6 @@ class VodRepository(
                         XtreamList.MOVIES,
                         client::movies,
                         XtreamMovie::categoryId,
-                        { vod.movieRowCount(p.id) },
                         { db.movieRows(p.id, it) },
                         {
                             movies.set(it)
@@ -378,7 +377,6 @@ class VodRepository(
                         XtreamList.SERIES,
                         client::series,
                         XtreamSeries::categoryId,
-                        { vod.seriesRowCount(p.id) },
                         { db.seriesRows(p.id, it) },
                         {
                             series.set(it)
@@ -425,7 +423,6 @@ class VodRepository(
         list: XtreamList,
         read: suspend (File, suspend (T) -> Unit) -> Int,
         categoryOf: (T) -> String,
-        storedRows: suspend () -> Int,
         rows: (onProgress: (Int) -> Unit) -> RowSync<E>,
         onProgress: (Int) -> Unit,
         toEntity: (T) -> E
@@ -436,16 +433,18 @@ class VodRepository(
         val categoriesChanged = categoryStore.store(playlistId, type, remote)
         val batch = rows(onProgress)
         val lists = playlists.lists
-        val key = lists.readIfChanged(playlistId, type, client, list, read, categoryOf, storedRows()) { batch.add(toEntity(it)) }
+        val key = lists.readIfChanged(playlistId, type, client, list, read, categoryOf) { batch.add(toEntity(it)) }
         batch.flush()
         // The counts can change only when the list was read or a category was written.
         if (key != null || categoriesChanged) {
             db.withTransaction {
-                if (key != null) batch.deleteStale()
+                if (key != null) {
+                    batch.deleteStale()
+                    lists.save(playlistId, type, key)
+                }
                 categories.refreshCounts(playlistId, type)
             }
         }
-        key?.let { lists.save(playlistId, type, it, batch.rows) }
         return batch.count
     }
 

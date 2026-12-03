@@ -266,4 +266,26 @@ class MigrationTest {
             }
         }
     }
+
+    @Test
+    fun `version 15 to 16 adds an empty table of list keys, deleted with their playlist`() {
+        helper.createDatabase("migration-test-16", 15).use { db ->
+            db.execSQL(
+                "INSERT INTO playlist (id, name, server, username, password, lastSyncAt, kind) VALUES (1, 'P', 'http://x', 'u', 'p', 0, 'xtream')"
+            )
+        }
+        helper.runMigrationsAndValidate("migration-test-16", 16, true).use { db ->
+            db.query("SELECT COUNT(*) FROM list_sum").use {
+                it.moveToFirst()
+                assertEquals(0, it.getInt(0))
+            }
+            db.execSQL("PRAGMA foreign_keys = ON") // as Room turns them on when it opens the database
+            db.execSQL("INSERT INTO list_sum (playlistId, type, listKey) VALUES (1, 'live', 7)")
+            db.execSQL("DELETE FROM playlist WHERE id = 1")
+            db.query("SELECT COUNT(*) FROM list_sum").use {
+                it.moveToFirst()
+                assertEquals(0, it.getInt(0))
+            }
+        }
+    }
 }
