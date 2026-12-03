@@ -132,11 +132,6 @@ data class MovieEntity(
     val extension: String,
     /** Provider order. */
     val position: Int,
-    /**
-     * Not read any more: a refresh writes 0, so that a row listed again unchanged is equal to the stored row (see
-     * RowSync). The column stays, so that the database schema does not change.
-     */
-    val syncStamp: Long = 0,
     /** M3U: where it plays from (Xtream movies are played by [streamId] and [extension]). */
     val streamUrl: String? = null
 )
@@ -159,9 +154,7 @@ data class SeriesEntity(
     val coverUrl: String?,
     val rating: Double?,
     val lastModified: Long,
-    val position: Int,
-    /** Not read any more: always 0 (see MovieEntity.syncStamp). */
-    val syncStamp: Long = 0
+    val position: Int
 )
 
 /** An episode from an M3U series playlist (Xtream episodes are fetched from the provider when a series is opened). */
@@ -174,9 +167,7 @@ data class EpisodeEntity(
     val number: Int,
     /** The playlist's title; blank when it gave none (the app names it when shown, see episodeTitle). */
     val title: String,
-    val streamUrl: String,
-    /** Not read any more: always 0 (see MovieEntity.syncStamp). */
-    val syncStamp: Long = 0
+    val streamUrl: String
 )
 
 const val VOD_MOVIE = "movie"
@@ -287,8 +278,6 @@ data class ChannelEntity(
     val hidden: Boolean = false,
     val sortOrder: Int? = null,
     val position: Int = sortOrder ?: number,
-    /** Not read any more: always 0 (see MovieEntity.syncStamp). */
-    @ColumnInfo(defaultValue = "0") val syncStamp: Long = 0,
     /** M3U channels carry their own URL (and sometimes required HTTP headers); Xtream URLs are built from the login. */
     val streamUrl: String? = null,
     val userAgent: String? = null,

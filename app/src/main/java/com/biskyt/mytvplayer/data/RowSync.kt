@@ -11,8 +11,8 @@ import com.biskyt.mytvplayer.data.db.SeriesEntity
  * Writes the rows of one table from a refresh in batches, as [Batch] does, but only the rows that are new or changed.
  * Most rows are the same as at the last refresh, and writes are slow on the flash storage of a TV. Each write also makes
  * the open lists read the table again. After the last batch, [deleteStale] deletes the stored rows that the refresh did
- * not list. A row is written when it is not equal to the stored row: the rows carry no time of writing (see
- * MovieEntity.syncStamp). The functions below this class give the set-up of each table.
+ * not list. A row is written when it is not equal to the stored row: the rows carry no time of writing, so a row
+ * listed again unchanged is equal to the stored row. The functions below this class give the set-up of each table.
  */
 class RowSync<E>(
     size: Int,

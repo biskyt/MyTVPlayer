@@ -1,6 +1,7 @@
 package com.biskyt.mytvplayer.data
 
 import androidx.room.testing.MigrationTestHelper
+import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.test.platform.app.InstrumentationRegistry
 import com.biskyt.mytvplayer.data.db.AppDatabase
 import com.biskyt.mytvplayer.testutil.PlainApp
@@ -287,5 +288,63 @@ class MigrationTest {
                 assertEquals(0, it.getInt(0))
             }
         }
+    }
+
+    @Test
+    fun `version 15 to 17 keeps channels, films, series and episodes, with their indexes, and no syncStamp`() {
+        val before = helper.createDatabase("migration-test-17", 15).use { db ->
+            db.execSQL(
+                "INSERT INTO playlist (id, name, server, username, password, lastSyncAt, kind) VALUES (1, 'P', 'http://x', 'u', 'p', 0, 'm3u')"
+            )
+            SYNC_STAMP_ROWS.forEach(db::execSQL)
+            TABLES.associateWith { db.rows(it) - "syncStamp" } to TABLES.associateWith { db.indexes(it) }
+        }
+        helper.runMigrationsAndValidate("migration-test-17", 17, true).use { db ->
+            assertEquals(before.first, TABLES.associateWith { db.rows(it) })
+            assertEquals(before.second, TABLES.associateWith { db.indexes(it) })
+            db.query("SELECT COUNT(*) FROM list_sum").use {
+                it.moveToFirst()
+                assertEquals(0, it.getInt(0))
+            }
+        }
+    }
+
+    /** The first row of [table], column by column, as text (no row: empty). */
+    private fun SupportSQLiteDatabase.rows(table: String): Map<String, String?> = query("SELECT * FROM `$table`").use { c ->
+        if (!c.moveToFirst()) return emptyMap()
+        c.columnNames.associateWith { c.getString(c.getColumnIndexOrThrow(it)) }
+    }
+
+    /** Each index of [table] (not the primary key's), with its columns. */
+    private fun SupportSQLiteDatabase.indexes(table: String): Map<String, List<String>> =
+        query("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = '$table' AND sql IS NOT NULL").use { c ->
+            List(c.count) {
+                c.moveToNext()
+                c.getString(0)
+            }
+        }.associateWith { index ->
+            query("PRAGMA index_info(`$index`)").use { c ->
+                List(c.count) {
+                    c.moveToNext()
+                    c.getString(c.getColumnIndexOrThrow("name"))
+                }
+            }
+        }
+
+    private companion object {
+        val TABLES = listOf("channel", "movie", "series", "episode")
+
+        /** A row in each table of version 15 or 16, with every column set and a syncStamp that is not 0. */
+        val SYNC_STAMP_ROWS = listOf(
+            "INSERT INTO channel (playlistId, streamId, number, name, categoryId, logoUrl, providerEpgId, archiveDays, hidden, " +
+                "sortOrder, position, syncStamp, streamUrl, userAgent, referrer, catchupType, catchupSource, radio) " +
+                "VALUES (1, 101, 5, 'One', 'c', 'http://l', 'one.uk', 3, 1, 2, 2, 99, 'http://s', 'UA', 'http://r', 'shift', 'src', 1)",
+            "INSERT INTO movie (playlistId, streamId, title, year, categoryId, posterUrl, rating, added, extension, position, " +
+                "syncStamp, streamUrl) VALUES (1, 501, 'Dune', 2021, '10', 'http://p', 7.5, 1000, 'mkv', 4, 99, 'http://m')",
+            "INSERT INTO series (playlistId, seriesId, title, year, categoryId, coverUrl, rating, lastModified, position, syncStamp) " +
+                "VALUES (1, 77, 'Line of Duty', 2012, '20', 'http://c', 8.5, 2000, 6, 99)",
+            "INSERT INTO episode (playlistId, episodeId, seriesId, season, number, title, streamUrl, syncStamp) " +
+                "VALUES (1, 9, 77, 1, 2, 'Two', 'http://e', 99)"
+        )
     }
 }

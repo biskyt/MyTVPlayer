@@ -36,6 +36,37 @@ class MigrationDeviceTest {
     }
 
     @Test
+    fun the_upgrade_to_version_17_keeps_the_rows_without_syncStamp() {
+        helper.createDatabase(NAME, 16).use { db ->
+            db.execSQL(
+                "INSERT INTO channel (playlistId, streamId, number, name, categoryId, archiveDays, hidden, position, syncStamp, radio) " +
+                    "VALUES (1, 101, 1, 'One', '1', 3, 0, 1, 99, 1)"
+            )
+            db.execSQL(
+                "INSERT INTO movie (playlistId, streamId, title, categoryId, added, extension, position, syncStamp) " +
+                    "VALUES (1, 501, 'Dune', '10', 0, 'mkv', 0, 99)"
+            )
+            db.execSQL(
+                "INSERT INTO series (playlistId, seriesId, title, categoryId, lastModified, position, syncStamp) " +
+                    "VALUES (1, 77, 'Lupin', '21', 0, 0, 99)"
+            )
+            db.execSQL(
+                "INSERT INTO episode (playlistId, episodeId, seriesId, season, number, title, streamUrl, syncStamp) " +
+                    "VALUES (1, 9, 77, 1, 2, 'Two', 'http://e', 99)"
+            )
+        }
+        helper.runMigrationsAndValidate(NAME, 17, true).use { db ->
+            for ((table, value) in listOf("channel" to "One", "movie" to "Dune", "series" to "Lupin", "episode" to "Two")) {
+                val column = if (table == "channel") "name" else "title"
+                db.query("SELECT $column FROM $table").use {
+                    it.moveToFirst()
+                    assertEquals(value, it.getString(0))
+                }
+            }
+        }
+    }
+
+    @Test
     fun a_list_key_is_saved_and_deleted_with_its_playlist() = runBlocking {
         val db = Room.inMemoryDatabaseBuilder(instrumentation.targetContext, AppDatabase::class.java).build()
         try {
