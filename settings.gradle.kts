@@ -20,4 +20,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "MyTVPlayer"
 
-include(":core", ":app")
+include(":core", ":app", ":baselineprofile")
