@@ -72,17 +72,23 @@ fun MacrobenchmarkScope.openGuide() {
 }
 
 /**
- * The main journeys on a TV, for the baseline profile: Home, Live TV and its list, the TV guide grid, a channel
- * playing, then Settings. The app has the test playlist ([setUpPlaylist]).
+ * The main journeys on a TV, for the baseline profile: Home, Live TV, a channel playing, the list, the TV guide
+ * grid, then Settings. The app has the test playlist ([setUpPlaylist]).
  */
 fun MacrobenchmarkScope.mainJourneys() {
     val screen = AppScreen()
     startActivityAndWait()
     screen.waitFor(LIVE_TAB)
 
-    // Live TV: the list takes the focus on its first row, and the remote scrolls it.
+    // Live TV, then OK on the first channel of All channels, before the remote scrolls anything. Back stops playback.
     screen.click(LIVE_TAB)
+    screen.click("All channels")
+    screen.click(TestPlaylist.channelName(1))
+    SystemClock.sleep(PLAY_MS)
+    device.pressBack()
     screen.waitFor(TestPlaylist.channelName(1))
+
+    // The list: the remote scrolls it (the keys can move the focus to the categories too).
     repeat(LIST_ROWS) { device.pressDPadDown() }
     repeat(LIST_ROWS) { device.pressDPadUp() }
     device.waitForIdle()
@@ -91,13 +97,6 @@ fun MacrobenchmarkScope.mainJourneys() {
     screen.click("TV guide")
     screen.waitForProgrammes()
     scrollGuide()
-
-    // A channel: back to the list, then OK on the first channel. Back stops playback.
-    screen.click("List")
-    screen.click(TestPlaylist.channelName(1))
-    SystemClock.sleep(PLAY_MS)
-    device.pressBack()
-    screen.waitFor(TestPlaylist.channelName(1))
 
     // Settings, and one of its pages.
     screen.click("Settings")
