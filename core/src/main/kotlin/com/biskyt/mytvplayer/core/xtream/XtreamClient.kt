@@ -2,8 +2,10 @@ package com.biskyt.mytvplayer.core.xtream
 
 import com.biskyt.mytvplayer.core.net.ServerReply
 import com.biskyt.mytvplayer.core.xtream.XtreamException.Reason
+import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.util.zip.CRC32
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -43,6 +45,13 @@ class XtreamException(
         /** Raised outside this client, with a message already meant for the user. */
         OTHER,
     }
+}
+
+/** The long lists, which a refresh downloads before it reads them (see XtreamClient.download). */
+enum class XtreamList(internal val action: String) {
+    LIVE("get_live_streams"),
+    MOVIES("get_vod_streams"),
+    SERIES("get_series"),
 }
 
 /**
@@ -87,19 +96,54 @@ class XtreamClient(private val http: OkHttpClient, private val credentials: Xtre
         list("get_series", categoryId, { it.toSeries() }, onSeries)
 
     private suspend fun <T> list(action: String, categoryId: String?, parse: (JsonElement) -> T?, onItem: suspend (T) -> Unit): Int =
-        withContext(Dispatchers.IO) {
-            val url = apiUrl(action) { if (categoryId != null) addQueryParameter("category_id", categoryId) }
-            get(url) { input ->
-                var count = 0
-                json.decodeArray(input).forEach { el ->
-                    parse(el)?.let {
-                        onItem(it)
-                        count++
-                    }
-                }
-                count
+        withContext(Dispatchers.IO) { get(listUrl(action, categoryId)) { input -> readList(input, parse, onItem) } }
+
+    private fun listUrl(action: String, categoryId: String?) =
+        apiUrl(action) { if (categoryId != null) addQueryParameter("category_id", categoryId) }
+
+    private suspend inline fun <T> readList(input: InputStream, parse: (JsonElement) -> T?, onItem: suspend (T) -> Unit): Int {
+        var count = 0
+        json.decodeArray(input).forEach { el ->
+            parse(el)?.let {
+                onItem(it)
+                count++
             }
         }
+        return count
+    }
+
+    /**
+     * Downloads [list] (of one category, or all) to [file] as it comes, without reading it. Returns the CRC-32 of its
+     * bytes: a list with the same bytes as at the last refresh need not be read again. Read the file with
+     * [liveStreams], [movies] or [series].
+     */
+    suspend fun download(list: XtreamList, categoryId: String?, file: File): Long = withContext(Dispatchers.IO) {
+        get(listUrl(list.action, categoryId)) { input ->
+            val crc = CRC32()
+            file.outputStream().use { out ->
+                val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                while (true) {
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    crc.update(buffer, 0, n)
+                    out.write(buffer, 0, n)
+                }
+            }
+            crc.value
+        }
+    }
+
+    /** Reads live channels from a list saved by [download], as [liveStreams] reads them from the server. */
+    suspend fun liveStreams(file: File, onStream: suspend (XtreamLiveStream) -> Unit): Int = fromFile(file, { it.toLiveStream() }, onStream)
+
+    /** Reads movies from a list saved by [download], as [movies] reads them from the server. */
+    suspend fun movies(file: File, onMovie: suspend (XtreamMovie) -> Unit): Int = fromFile(file, { it.toMovie() }, onMovie)
+
+    /** Reads series from a list saved by [download], as [series] reads them from the server. */
+    suspend fun series(file: File, onSeries: suspend (XtreamSeries) -> Unit): Int = fromFile(file, { it.toSeries() }, onSeries)
+
+    private suspend fun <T> fromFile(file: File, parse: (JsonElement) -> T?, onItem: suspend (T) -> Unit): Int =
+        withContext(Dispatchers.IO) { file.inputStream().buffered().use { input -> readable { readList(input, parse, onItem) } } }
 
     suspend fun movieDetails(streamId: Long): VodDetails = withContext(Dispatchers.IO) {
         get(apiUrl("get_vod_info") { addQueryParameter("vod_id", streamId.toString()) }) { json.decodeFromStream(it).toMovieDetails() }
@@ -167,14 +211,17 @@ class XtreamClient(private val http: OkHttpClient, private val credentials: Xtre
                 throw XtreamException("Server returned error ${it.code}$said", reason = Reason.SERVER_ERROR, code = it.code, reply = reply)
             }
             val body = it.body?.byteStream() ?: throw XtreamException("Empty response from server", reason = Reason.EMPTY_RESPONSE)
-            return try {
-                read(body)
-            } catch (e: SerializationException) {
-                throw XtreamException("Unexpected response from server", e, Reason.UNEXPECTED_RESPONSE)
-            } catch (e: NoSuchElementException) {
-                throw XtreamException("Empty response from server", e, Reason.EMPTY_RESPONSE)
-            }
+            return readable { read(body) }
         }
+    }
+
+    /** Runs [read]. A response that can't be read becomes a readable XtreamException. */
+    private inline fun <T> readable(read: () -> T): T = try {
+        read()
+    } catch (e: SerializationException) {
+        throw XtreamException("Unexpected response from server", e, Reason.UNEXPECTED_RESPONSE)
+    } catch (e: NoSuchElementException) {
+        throw XtreamException("Empty response from server", e, Reason.EMPTY_RESPONSE)
     }
 
     @OptIn(ExperimentalSerializationApi::class)

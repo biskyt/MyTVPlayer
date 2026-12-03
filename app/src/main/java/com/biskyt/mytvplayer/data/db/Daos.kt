@@ -358,6 +358,10 @@ interface ChannelDao {
     @Query("SELECT streamId FROM channel WHERE playlistId = :pid")
     suspend fun ids(pid: Long): List<Long>
 
+    /** Every stored channel of the playlist, hidden or not. */
+    @Query("SELECT COUNT(*) FROM channel WHERE playlistId = :pid")
+    suspend fun count(pid: Long): Int
+
     /** At most [MAX_SQL_ARGS] [ids]. */
     @Query("DELETE FROM channel WHERE playlistId = :pid AND streamId IN (:ids)")
     suspend fun deleteIds(pid: Long, ids: List<Long>)
@@ -991,6 +995,9 @@ interface VodDao {
     @Query("SELECT streamId FROM movie WHERE playlistId = :pid")
     suspend fun movieIds(pid: Long): List<Long>
 
+    @Query("SELECT COUNT(*) FROM movie WHERE playlistId = :pid")
+    suspend fun movieRowCount(pid: Long): Int
+
     @Query("DELETE FROM movie WHERE playlistId = :pid AND streamId IN (:ids)")
     suspend fun deleteMovieIds(pid: Long, ids: List<Long>)
 
@@ -999,6 +1006,9 @@ interface VodDao {
 
     @Query("SELECT seriesId FROM series WHERE playlistId = :pid")
     suspend fun seriesIds(pid: Long): List<Long>
+
+    @Query("SELECT COUNT(*) FROM series WHERE playlistId = :pid")
+    suspend fun seriesRowCount(pid: Long): Int
 
     @Query("DELETE FROM series WHERE playlistId = :pid AND seriesId IN (:ids)")
     suspend fun deleteSeriesIds(pid: Long, ids: List<Long>)

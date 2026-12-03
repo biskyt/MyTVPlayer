@@ -164,27 +164,20 @@ class CategoryStore(
     }
 
     /**
-     * Reads the items of included categories of [type]: with just a few included, one request per category;
-     * otherwise the whole list once, dropping the rest as it streams in.
+     * The included categories of [type], and the requests that get their items: with just a few included, one request
+     * for each category; otherwise one request for the whole list, of which the other items are dropped. Null when
+     * none is included.
      */
-    suspend fun <T> forIncluded(
-        playlistId: Long,
-        type: String,
-        categoryOf: (T) -> String,
-        fetch: suspend (categoryId: String?, emit: suspend (T) -> Unit) -> Unit,
-        onItem: suspend (T) -> Unit
-    ) {
+    suspend fun requests(playlistId: Long, type: String): Requests? {
         val all = categories.all(playlistId, type)
         val included = all.filter { it.included }.mapTo(HashSet()) { it.categoryId }
-        if (included.isEmpty()) return
-        // Items are checked in both cases: some panels ignore the category asked for and send everything.
-        val keep: suspend (T) -> Unit = { item -> if (categoryOf(item) in included) onItem(item) }
-        if (included.size <= PER_CATEGORY_LIMIT && included.size * 2 < all.size) {
-            for (cat in included) fetch(cat, keep)
-        } else {
-            fetch(null, keep)
-        }
+        if (included.isEmpty()) return null
+        val perCategory = included.size <= PER_CATEGORY_LIMIT && included.size * 2 < all.size
+        return Requests(included, if (perCategory) included.sorted() else listOf(null))
     }
+
+    /** The [included] categories, and the [categories] to ask for (null: the whole list). */
+    class Requests(val included: Set<String>, val categories: List<String?>)
 
     private companion object {
         const val PER_CATEGORY_LIMIT = 20

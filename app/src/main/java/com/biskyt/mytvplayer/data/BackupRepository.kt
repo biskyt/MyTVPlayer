@@ -120,6 +120,7 @@ class BackupRepository(
         val hasPlaylists = sync.whileIdle {
             apply(backup).also {
                 epg.forgetDownloads()
+                sync.forgetLists()
                 // The old lists and guides are gone: give their space back before downloading again (optional, so
                 // a failure here mustn't fail the restore).
                 try {

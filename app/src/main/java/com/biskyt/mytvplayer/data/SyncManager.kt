@@ -109,6 +109,9 @@ class SyncManager(
         ifInUse(playlistId) { epg.rematch(playlistId) { _state.value = SyncState.Guide(it) } }.orEmpty()
     }
 
+    /** After the playlists were replaced (a backup restored): the next refresh reads every list again. */
+    suspend fun forgetLists() = playlists.listSums.forgetAll()
+
     /** Runs [block] while no refresh is running, e.g. replacing everything from a backup. */
     suspend fun <T> whileIdle(block: suspend () -> T): T = mutex.withLock { block() }
 

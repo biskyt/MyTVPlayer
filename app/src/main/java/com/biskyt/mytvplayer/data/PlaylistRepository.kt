@@ -15,6 +15,7 @@ import com.biskyt.mytvplayer.core.xtream.XtreamCategory
 import com.biskyt.mytvplayer.core.xtream.XtreamClient
 import com.biskyt.mytvplayer.core.xtream.XtreamCredentials
 import com.biskyt.mytvplayer.core.xtream.XtreamException
+import com.biskyt.mytvplayer.core.xtream.XtreamList
 import com.biskyt.mytvplayer.core.xtream.XtreamLiveStream
 import com.biskyt.mytvplayer.data.db.AppDatabase
 import com.biskyt.mytvplayer.data.db.CAT_LIVE
@@ -56,10 +57,15 @@ class PlaylistRepository(
     private val categoryStore: CategoryStore,
     /** One client for each playlist proxy (see PlaylistEntity.proxy), shared with the guides and the player. */
     val proxies: ProxyClients = ProxyClients(http),
+    /** The keys of the Xtream lists that each playlist's last refresh wrote (see XtreamLists). */
+    val listSums: ListSums = ListSums(workDir.resolveSibling("lists")),
 ) {
     private val playlists = db.playlists()
     private val categories = db.categories()
     private val channels = db.channels()
+
+    /** Reads an Xtream refresh's lists, only those that changed since the last refresh. */
+    val lists = XtreamLists(categoryStore, listSums, workDir)
 
     fun observePlaylists(): Flow<List<PlaylistEntity>> = playlists.observeAll()
 
@@ -215,6 +221,8 @@ class PlaylistRepository(
             testConnection(p.isM3u, p.server, p.username, p.password, p.proxy)
             // Perhaps another provider now: what the old one fell back to may not apply.
             settings.forgetStreamFormat(p.id)
+            // Another provider or login: read every list again.
+            listSums.forget(p.id)
         }
         playlists.upsert(p)
     }
@@ -254,6 +262,7 @@ class PlaylistRepository(
         db.epg().providerSource(id)?.let { epg.removeSource(it.id) }
         epg.clearUnused()
         settings.forgetStreamFormat(id)
+        listSums.forget(id)
         val next = playlists.all().firstOrNull()?.id ?: 0
         if (settings.current().activePlaylistId == id) settings.update { it.copy(activePlaylistId = next) }
     }
@@ -285,9 +294,15 @@ class PlaylistRepository(
         val client = client(p)
         refreshCategories(playlistId)
         val out = ChannelWriter(playlistId, onProgress)
-        categoryStore.forIncluded(playlistId, CAT_LIVE, { s: XtreamLiveStream ->
-            s.categoryId
-        }, { cat, emit -> client.liveStreams(cat, emit) }) { s ->
+        val key = lists.readIfChanged(
+            playlistId,
+            CAT_LIVE,
+            client,
+            XtreamList.LIVE,
+            client::liveStreams,
+            XtreamLiveStream::categoryId,
+            { channels.count(playlistId) }
+        ) { s ->
             out.add(
                 ChannelEntity(
                     playlistId = playlistId, streamId = s.streamId, number = s.number, name = s.name, categoryId = s.categoryId,
@@ -297,7 +312,8 @@ class PlaylistRepository(
                 )
             )
         }
-        val count = out.finish()
+        val count = out.finish(read = key != null)
+        key?.let { lists.save(playlistId, CAT_LIVE, it, channels.count(playlistId)) }
         epg.ensureProviderSource(p, client.xmltvUrl())
         return count
     }
@@ -348,7 +364,7 @@ class PlaylistRepository(
                 }
             }
             categoryStore.store(p.id, CAT_LIVE, groups.map(M3uCategories::category), groupByName = true)
-            val count = out.finish()
+            val count = out.finish(read = true)
             guides.firstOrNull()?.let { epg.ensureProviderSource(p, it) }
             count
         }
@@ -379,14 +395,15 @@ class PlaylistRepository(
 
         suspend fun add(ch: ChannelEntity) = batch.add(ch)
 
-        suspend fun finish(): Int {
+        /** After the channels were [read] (or not: none changed), the number of channels. */
+        suspend fun finish(read: Boolean): Int {
             batch.flush()
             db.withTransaction {
-                batch.deleteStale()
+                if (read) batch.deleteStale()
                 categories.refreshCounts(playlistId, CAT_LIVE)
             }
             playlists.setLastSync(playlistId, stamp)
-            return batch.count
+            return if (read) batch.count else channels.count(playlistId)
         }
     }
 
