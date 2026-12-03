@@ -49,6 +49,7 @@ import com.biskyt.mytvplayer.data.LauncherTarget
 import com.biskyt.mytvplayer.data.ParentalRepository
 import com.biskyt.mytvplayer.data.PersonRepository
 import com.biskyt.mytvplayer.data.PlaylistRepository
+import com.biskyt.mytvplayer.data.ProgrammeBatch
 import com.biskyt.mytvplayer.data.ProgressSync
 import com.biskyt.mytvplayer.data.ProxyMonitor
 import com.biskyt.mytvplayer.data.SearchRepository
@@ -151,7 +152,15 @@ class AppContainer(context: Context, launcherWriter: LauncherWriter = TvLauncher
 
     /** The same for the player's streams (see [playerClient]). */
     val playerProxies = ProxyClients(playerClient(http))
-    val epg = EpgRepository(db, http, context.filesDir, appScope, proxies = proxies, log = choiceLog)
+    val epg = EpgRepository(
+        db,
+        http,
+        context.filesDir,
+        appScope,
+        proxies = proxies,
+        log = choiceLog,
+        programmeBatch = { ProgrammeBatch.rows(context) }
+    )
     val categoryStore = CategoryStore(db, choiceLog)
     val playlists = PlaylistRepository(db, http, settings, epg, context.cacheDir.resolve("playlists"), categoryStore, proxies)
     val channels = ChannelRepository(db, choiceLog)

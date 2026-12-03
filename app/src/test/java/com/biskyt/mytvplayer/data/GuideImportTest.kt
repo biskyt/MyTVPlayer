@@ -36,7 +36,7 @@ class GuideImportTest {
     private val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
 
     // Small batches, so that many pass from the reading to the writing.
-    private val epg = EpgRepository(db, OkHttpClient(), context.cacheDir.resolve("import-epg"), scope, programmeBatch = 7)
+    private val epg = EpgRepository(db, OkHttpClient(), context.cacheDir.resolve("import-epg"), scope, programmeBatch = { 7 })
     private val playlists = PlaylistRepository(
         db,
         OkHttpClient(),

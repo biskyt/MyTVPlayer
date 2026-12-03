@@ -104,7 +104,7 @@ internal class ProgrammeWriter(
 
         /**
          * Batches read but not yet written, at most: the reading waits for the database beyond this. With the one being
-         * written and the one being filled, about 5 MB at most (see PROGRAMME_BATCH).
+         * written and the one being filled, three batches at most (see ProgrammeBatch).
          */
         const val WRITES_AHEAD = 1
     }
