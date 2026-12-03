@@ -88,13 +88,9 @@ jobs:
         include:
           - name: Android TV 14
             api-level: 34
-            suppress: EMULATOR,LOW-BATTERY
           # Fire OS 6 (Fire TV Stick 4K, 2018): the app's minSdk and the owner's slowest device.
-          # Macrobenchmark expects no tracing on an emulator below Android 8 (DeviceInfo.expectedToSupportTracingInTests):
-          # the test cannot see the kernel's trace marker. The shell can, so the error is suppressed here.
           - name: Android TV 7.1
             api-level: 25
-            suppress: EMULATOR,LOW-BATTERY,DEVICE-TRACING-MISCONFIGURED
     steps:
       - run: git config --global init.defaultBranch main
 
@@ -129,15 +125,21 @@ jobs:
       - name: Start ${{ matrix.name }}
         run: .github/scripts/start-emulator.sh ${{ matrix.api-level }} android-tv $ABI
 
-      - name: Show the kernel's trace marker
+      # On Android 7.1 the kernel's trace marker is in /sys/kernel/debug, which only root can open. Macrobenchmark and
+      # the app's trace sections need it: as root, the folder is opened to all (an emulator only).
+      - name: Let the benchmarks reach the kernel's trace marker
+        if: ${{ matrix.api-level < 26 }}
         run: |
-          "$ANDROID_HOME/platform-tools/adb" shell 'ls -l /sys/kernel/tracing/trace_marker /sys/kernel/debug/tracing/trace_marker; ls -ld /sys/kernel/debug' || true
+          adb="$ANDROID_HOME/platform-tools/adb"
+          "$adb" root
+          "$adb" wait-for-device
+          "$adb" shell chmod 755 /sys/kernel/debug
+          "$adb" shell ls -l /sys/kernel/debug/tracing/trace_marker
 
       - name: Run the start-up and TV guide benchmarks
         run: >
           ./gradlew -PemulatorAbi=$ABI :baselineprofile:connectedBenchmarkReleaseAndroidTest
           -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.enabledRules=Macrobenchmark
-          -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=${{ matrix.suppress }}
 
       - name: Measure channel changes
         if: ${{ !cancelled() }}
