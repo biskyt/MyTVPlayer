@@ -6,8 +6,8 @@ import androidx.test.core.app.ApplicationProvider
 import com.biskyt.mytvplayer.data.db.AppDatabase
 import com.biskyt.mytvplayer.testutil.FakeProvider
 import com.biskyt.mytvplayer.testutil.PlainApp
-import java.util.Collections
 import java.util.Locale
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -37,8 +37,11 @@ class RefreshWritesTest {
     private lateinit var playlists: PlaylistRepository
     private lateinit var vod: VodRepository
 
-    /** The SQL of each statement run, from the start or from the last clear. */
-    private val statements = Collections.synchronizedList(mutableListOf<String>())
+    /**
+     * The SQL of each statement run, from the start or from the last clear. Room's invalidation tracker also runs its
+     * queries on its own thread, during a check: a copy-on-write list can be read while they are added.
+     */
+    private val statements = CopyOnWriteArrayList<String>()
 
     @Before
     fun setUp() {
