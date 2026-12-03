@@ -644,6 +644,10 @@ interface EpgDao {
     )
     suspend fun programmesAt(sourceId: Long, xmlIds: List<String>, at: Long): List<ProgrammeEntity>
 
+    /** Whether guide [sourceId] has any programmes stored. */
+    @Query("SELECT EXISTS(SELECT 1 FROM programme WHERE sourceId = :sourceId)")
+    suspend fun hasProgrammes(sourceId: Long): Boolean
+
     /** When guide channel [xmlId] of guide [sourceId]'s stored programmes end (null for none). */
     @Query("SELECT MAX(stopMs) FROM programme WHERE sourceId = :sourceId AND xmlId = :xmlId")
     suspend fun programmesEnd(sourceId: Long, xmlId: String): Long?

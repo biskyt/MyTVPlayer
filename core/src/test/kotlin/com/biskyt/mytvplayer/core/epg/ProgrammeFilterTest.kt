@@ -71,6 +71,67 @@ class ProgrammeFilterTest {
         assertEquals(programme("a", "Kept"), filtered(xml, keep = { it == "a" }))
     }
 
+    /** Gives the first [cut] bytes in one read, then the rest: a tag cut at a chosen place across two reads. */
+    private class Cut(private val bytes: ByteArray, private val cut: Int) : InputStream() {
+        private var at = 0
+        override fun read(): Int = if (at < bytes.size) bytes[at++].toInt() and 0xff else -1
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            if (at >= bytes.size) return -1
+            val n = minOf(len, (if (at < cut) cut else bytes.size) - at)
+            System.arraycopy(bytes, at, b, off, n)
+            at += n
+            return n
+        }
+    }
+
+    @Test
+    fun `finds the end of a removed programme cut across two reads at any place`() {
+        // Text that looks like the closing tag in part ("</programm", "me"), and a longer name, before the real end.
+        val removed = "<programme channel=\"b\"><title>me </programm me</title><programme-info>m</programme-info></programme>"
+        val kept = programme("a", "Kept")
+        val xml = removed + kept
+        val end = removed.length - "</programme>".length
+        for (cut in end - 12..removed.length + 2) {
+            val out = ProgrammeFilter(Cut(xml.toByteArray(), cut), { it == "a" }, { _, _ -> true }).readBytes().decodeToString()
+            assertEquals("cut at $cut", kept, out)
+        }
+    }
+
+    @Test
+    fun `reads each attribute as the parser does, in any order and spacing`() {
+        val kept = "<programme  stop = '20261018190000 +0000'\tchannel=\"a\" start=\"20261018180000 +0000\" >k</programme>"
+        // Text inside another attribute's value is not an attribute; the first of two is the one the parser reads.
+        val xml = "<programme note=' channel=\"a\"' channel=\"b\">x</programme><programme channel = \"b\" >z</programme>" + kept +
+            "<programme channel=\"b\" channel=\"a\">y</programme>"
+        assertEquals(kept, filtered(xml, keep = { it == "a" }))
+    }
+
+    @Test
+    fun `reads times and channel ids in either kind of quotes, mixed in one tag`() {
+        val sixPm = XmltvParser.parseTime("20261018180000 +0000")!!
+        val inHour = { start: Long, end: Long -> end > sixPm && start < sixPm + 3_600_000 }
+        val kept = "<programme start='20261018180000 +0000' stop=\"20261018183000 +0000\" channel='a'>k</programme>"
+        // The last tag's stop has no closing quote of its kind: the scan can't read it, and leaves it to the parser.
+        val unread = "<programme start='20261018180000 +0000' channel=\"a\" stop='20261018200000 +0000\">bad quotes</programme>"
+        val xml = "<programme channel='a' start=\"20261018170000 +0000\" stop='20261018173000 +0000'>early</programme>" + kept +
+            "<programme start=\"20261018180000 +0000\" channel='b'>other</programme>" + unread
+        assertEquals(kept + unread, filtered(xml, keep = { it == "a" }, inWindow = inHour))
+    }
+
+    @Test
+    fun `leaves channel ids with entities to the parser, and reads the next attribute after an entity`() {
+        val asked = ArrayList<String>()
+        val entities = "<programme channel=\"a&amp;b\">1</programme><programme channel='c&apos;d'>2</programme>"
+        val afterEntity = "<programme title=\"Tom &amp; Jerry\" channel=\"a\">3</programme>"
+        val xml = entities + afterEntity + "<programme title=\"&quot;\" channel=\"z\">4</programme>"
+        val out = filtered(xml, keep = {
+            asked += it
+            it == "a"
+        })
+        assertEquals(entities + afterEntity, out)
+        assertEquals(listOf("a", "z"), asked) // never an id with an entity in it
+    }
+
     @Test
     fun `reads programmes longer than its buffer, a byte at a time too`() {
         val long = "x".repeat(300_000)

@@ -151,10 +151,12 @@ internal class ProgrammeFilter(
 
     /** Whether to keep the programme whose start tag is [start]..[end]: its channel is wanted, and it is in the window. */
     private fun keepTag(start: Int, end: Int): Boolean {
-        val id = attribute(CHANNEL, start, end)
+        // A tag this scan can't read is kept: the parser then decides.
+        if (!readAttributes(start, end)) return true
+        val id = channelAt
         // null: no channel id, or one that can't be read here (the parser then decides).
         val wanted = if (id < 0) null else keepChannel(valueStart(id), valueEnd(id))
-        return wanted != false && inWindow(start, end, wanted == true)
+        return wanted != false && inWindow(wanted == true)
     }
 
     /** Whether the channel is wanted; null when its id can't be read here. */
@@ -171,9 +173,9 @@ internal class ProgrammeFilter(
      * As [XmltvParser] finds it; true when a time can't be read here (the parser then decides). For a programme of a
      * [wanted] channel, also tells [onWantedEnd] when it ends.
      */
-    private fun inWindow(start: Int, end: Int, wanted: Boolean): Boolean {
-        val startMs = time(attribute(START, start, end)) ?: return true
-        val stop = attribute(STOP, start, end)
+    private fun inWindow(wanted: Boolean): Boolean {
+        val startMs = time(startAt) ?: return true
+        val stop = stopAt
         val stopMs = time(stop)
         if (stop >= 0 && stopMs == null) return true
         val endMs = XmltvParser.endOf(startMs, stopMs)
@@ -192,28 +194,55 @@ internal class ProgrammeFilter(
         return String(buf, from, to - from, Charsets.ISO_8859_1)
     }
 
+    /** Where the values of `channel`, `start` and `stop` are in the last tag read (see [readAttributes]); -1: none. */
+    private var channelAt = -1L
+    private var startAt = -1L
+    private var stopAt = -1L
+
     /**
-     * Where the value of the attribute [name] is in the tag [start]..[end], packed as start * 2^32 + end (see
-     * [valueStart]); -1 if the tag has no such attribute.
+     * Finds where the values of `channel`, `start` and `stop` are in the tag [start]..[end] (packed as start * 2^32 +
+     * end, see [valueStart]), in one pass: each programme of a big guide has its tag read, so this runs a million
+     * times. The first of each counts, as for the parser. Returns false for a tag it can't read (an attribute without
+     * a quoted value).
      */
-    private fun attribute(name: ByteArray, start: Int, end: Int): Long {
-        var i = start + OPEN.size
-        while (i + name.size < end) {
-            if (isSpace(buf[i]) && startsWith(name, i + 1)) {
-                var k = i + 1 + name.size
-                while (k < end && isSpace(buf[k])) k++
-                if (k < end && buf[k] == '='.code.toByte()) {
-                    k++
-                    while (k < end && isSpace(buf[k])) k++
-                    val quote = if (k < end) buf[k] else 0
-                    val close = if (quote == '"'.code.toByte() || quote == '\''.code.toByte()) indexOf(quote, k + 1, end) else -1
-                    return if (close < 0) -1 else (k + 1).toLong() shl 32 or close.toLong()
-                }
+    private fun readAttributes(start: Int, end: Int): Boolean {
+        channelAt = -1
+        startAt = -1
+        stopAt = -1
+        var i = skipSpaces(start + OPEN.size, end)
+        // To the end of the tag, also of an empty one ("/>").
+        while (i < end && !(i == end - 1 && buf[i] == '/'.code.toByte())) {
+            val name = i
+            while (i < end && buf[i] != '='.code.toByte() && !isSpace(buf[i])) i++
+            val value = valueAfter(i, end)
+            if (value < 0) return false
+            when {
+                isName(CHANNEL, name, i) -> if (channelAt < 0) channelAt = value
+                isName(START, name, i) -> if (startAt < 0) startAt = value
+                isName(STOP, name, i) -> if (stopAt < 0) stopAt = value
             }
-            i++
+            i = skipSpaces(valueEnd(value) + 1, end)
         }
-        return -1
+        return true
     }
+
+    /** After an attribute's name at [from]: where its quoted value is (packed, see [valueStart]), or -1 if there is none. */
+    private fun valueAfter(from: Int, end: Int): Long {
+        var i = skipSpaces(from, end)
+        if (i == end || buf[i] != '='.code.toByte()) return -1
+        i = skipSpaces(i + 1, end)
+        val quote = if (i < end) buf[i] else 0
+        val close = if (quote == '"'.code.toByte() || quote == '\''.code.toByte()) indexOf(quote, i + 1, end) else -1
+        return if (close < 0) -1 else (i + 1).toLong() shl 32 or close.toLong()
+    }
+
+    private fun skipSpaces(from: Int, end: Int): Int {
+        var i = from
+        while (i < end && isSpace(buf[i])) i++
+        return i
+    }
+
+    private fun isName(name: ByteArray, from: Int, to: Int) = to - from == name.size && regionEquals(name, from)
 
     private fun valueStart(packed: Long) = (packed ushr 32).toInt()
     private fun valueEnd(packed: Long) = packed.toInt()
@@ -221,10 +250,10 @@ internal class ProgrammeFilter(
     /** Reads past the end of a removed programme. Returns false at the end of the input. */
     private fun skipProgramme(): Boolean {
         while (true) {
-            var close = indexOf(CLOSE, pos, limit)
+            var close = indexOfClose(pos, limit)
             // Not a longer name, such as </programme-info>.
             while (close >= 0 && close + CLOSE.size < limit && !isNameEnd(buf[close + CLOSE.size])) {
-                close = indexOf(CLOSE, close + 1, limit)
+                close = indexOfClose(close + 1, limit)
             }
             val gt = if (close < 0) -1 else indexOf('>'.code.toByte(), close + CLOSE.size, limit)
             if (gt >= 0) {
@@ -279,6 +308,22 @@ internal class ProgrammeFilter(
         return -1
     }
 
+    /**
+     * The first [CLOSE] in [from]..[to], or -1. Most of a big guide is the programmes removed, read only to find where
+     * each ends: this looks at the last byte that [CLOSE] could end at, and moves on by up to its length (Horspool's
+     * search), so it reads a few bytes of each word of text, not each byte.
+     */
+    private fun indexOfClose(from: Int, to: Int): Int {
+        val last = CLOSE.size - 1
+        var i = from
+        while (i + last < to) {
+            val b = buf[i + last]
+            if (b == CLOSE[last] && regionEquals(CLOSE, i)) return i
+            i += CLOSE_SHIFT[b.toInt() and 0xff]
+        }
+        return -1
+    }
+
     private fun startsWith(pattern: ByteArray, at: Int): Boolean = at + pattern.size <= limit && regionEquals(pattern, at)
 
     private fun regionEquals(pattern: ByteArray, at: Int): Boolean {
@@ -304,6 +349,11 @@ internal class ProgrammeFilter(
         val CDATA_CLOSE = "]]>".toByteArray()
         val OPEN = "<programme".toByteArray()
         val CLOSE = "</programme".toByteArray()
+
+        /** How far [indexOfClose] moves on after each byte: from the last place it has in [CLOSE] to the end. */
+        val CLOSE_SHIFT = IntArray(256) { CLOSE.size }.also { shift ->
+            for (k in 0 until CLOSE.size - 1) shift[CLOSE[k].toInt() and 0xff] = CLOSE.size - 1 - k
+        }
         val CHANNEL = "channel".toByteArray()
         val START = "start".toByteArray()
         val STOP = "stop".toByteArray()

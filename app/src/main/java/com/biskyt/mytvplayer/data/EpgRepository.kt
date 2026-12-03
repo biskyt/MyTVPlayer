@@ -100,8 +100,8 @@ class EpgRepository(
     private val proxies: ProxyClients = ProxyClients(http),
     /** Keeps the user's changes for the sync between TVs: the guides switched on, and the guide channels chosen. */
     private val log: ChoiceLog = ChoiceLog(db),
-    /** Programmes written to the database in one go (see [PROGRAMME_BATCH]; tests make it small). */
-    private val programmeBatch: Int = PROGRAMME_BATCH,
+    /** Programmes written to the database in one go, worked out when each guide is read (see ProgrammeBatch; tests make it small). */
+    private val programmeBatch: () -> Int = { ProgrammeBatch.LEAST },
 ) {
     private val epg = db.epg()
 
@@ -858,7 +858,7 @@ class EpgRepository(
         val job = if (mode == ImportMode.CHOICES) currentCoroutineContext()[Job] else null
         // A choice's few channels are written at the end, all or nothing: stopped part-way, it leaves none, so they
         // are not taken as stored (see readOnNow, applyMapping).
-        val savingMs = ProgrammeWriter(epg, programmeBatch).write({
+        val savingMs = ProgrammeWriter(db, programmeBatch(), stored = epg.hasProgrammes(sourceId)).write({
             open(sourceId, onProgress)
         }, allAtEnd = mode == ImportMode.CHOICES) { input, add ->
             parser.parse(input, wantProgrammes = {
@@ -893,12 +893,6 @@ class EpgRepository(
 
     private companion object {
         const val BATCH = 1000
-
-        /**
-         * Programmes written to the database in one go: fewer, larger writes are faster, above all on a TV's flash
-         * memory (1000 to 2500: about a sixth less time writing a large guide). A batch takes about 2 MB of memory.
-         */
-        const val PROGRAMME_BATCH = 2500
 
         const val DAY_MS = 24 * 3_600_000L
 
