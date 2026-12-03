@@ -88,9 +88,13 @@ jobs:
         include:
           - name: Android TV 14
             api-level: 34
+            suppress: EMULATOR,LOW-BATTERY
           # Fire OS 6 (Fire TV Stick 4K, 2018): the app's minSdk and the owner's slowest device.
+          # Macrobenchmark expects no tracing on an emulator below Android 8 (DeviceInfo.expectedToSupportTracingInTests):
+          # the test cannot see the kernel's trace marker. The shell can, so the error is suppressed here.
           - name: Android TV 7.1
             api-level: 25
+            suppress: EMULATOR,LOW-BATTERY,DEVICE-TRACING-MISCONFIGURED
     steps:
       - run: git config --global init.defaultBranch main
 
@@ -125,10 +129,15 @@ jobs:
       - name: Start ${{ matrix.name }}
         run: .github/scripts/start-emulator.sh ${{ matrix.api-level }} android-tv $ABI
 
+      - name: Show the kernel's trace marker
+        run: |
+          "$ANDROID_HOME/platform-tools/adb" shell 'ls -l /sys/kernel/tracing/trace_marker /sys/kernel/debug/tracing/trace_marker; ls -ld /sys/kernel/debug' || true
+
       - name: Run the start-up and TV guide benchmarks
         run: >
           ./gradlew -PemulatorAbi=$ABI :baselineprofile:connectedBenchmarkReleaseAndroidTest
           -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.enabledRules=Macrobenchmark
+          -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=${{ matrix.suppress }}
 
       - name: Measure channel changes
         if: ${{ !cancelled() }}
