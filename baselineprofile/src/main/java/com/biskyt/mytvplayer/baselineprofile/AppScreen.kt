@@ -31,17 +31,27 @@ class AppScreen {
         automation.windows.mapNotNull { it.root }.ifEmpty { listOfNotNull(automation.rootInActiveWindow) }
 
     /**
-     * The items that show [text] (in their words or their description, any case), the closest match first. It walks
-     * the whole tree: Compose does not answer findAccessibilityNodeInfosByText, so that search finds nothing.
+     * Every item on screen as the app shows it now. Each item is read again from the app ([AccessibilityNodeInfo.refresh]):
+     * the test process keeps a cache of items, and Compose does not always send the events that clear it. With the cache,
+     * a list that filled after it was first read stayed empty here, and the clock kept its old time.
      */
-    private fun matches(text: String): List<AccessibilityNodeInfo> = buildList {
+    private fun items(): List<AccessibilityNodeInfo> = buildList {
         fun walk(n: AccessibilityNodeInfo) {
-            val shown = (n.text ?: n.contentDescription)?.toString()
-            if (shown != null && shown.contains(text, ignoreCase = true)) add(n)
+            if (!n.refresh()) return // gone from the screen
+            add(n)
             for (i in 0 until n.childCount) n.getChild(i)?.let(::walk)
         }
         roots().forEach(::walk)
-    }.sortedByDescending { (it.text ?: it.contentDescription)?.toString().equals(text, ignoreCase = true) }
+    }
+
+    private val AccessibilityNodeInfo.shown: String? get() = (text ?: contentDescription)?.toString()
+
+    /**
+     * The items that show [text] (in their words or their description, any case), the closest match first. It walks
+     * the whole tree: Compose does not answer findAccessibilityNodeInfosByText, so that search finds nothing.
+     */
+    private fun matches(text: String): List<AccessibilityNodeInfo> = items().filter { it.shown?.contains(text, ignoreCase = true) == true }
+        .sortedByDescending { it.shown.equals(text, ignoreCase = true) }
 
     fun has(text: String) = matches(text).isNotEmpty()
 
@@ -90,30 +100,17 @@ class AppScreen {
         val end = SystemClock.uptimeMillis() + timeoutMs
         val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value) }
         while (SystemClock.uptimeMillis() < end) {
-            val box = roots().firstNotNullOfOrNull { it.findEditable() }
+            val box = items().firstOrNull { it.isEditable }
             if (box != null && box.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) return
             SystemClock.sleep(POLL_MS)
         }
         throw AssertionError("No text box to type in. On screen: ${words()}")
     }
 
-    private fun AccessibilityNodeInfo.findEditable(): AccessibilityNodeInfo? {
-        if (isEditable) return this
-        for (i in 0 until childCount) getChild(i)?.findEditable()?.let { return it }
-        return null
-    }
-
-    /** The words on screen, for a failure's message. */
     /** The words on screen, for an error message. */
     fun onScreen(): String = words()
 
-    private fun words(): String = buildList {
-        fun walk(n: AccessibilityNodeInfo) {
-            (n.text ?: n.contentDescription)?.let { add(it.toString()) }
-            for (i in 0 until n.childCount) n.getChild(i)?.let(::walk)
-        }
-        roots().forEach(::walk)
-    }.joinToString(" | ").take(MESSAGE_CHARS)
+    private fun words(): String = items().mapNotNull { it.shown }.joinToString(" | ").take(MESSAGE_CHARS)
 
     companion object {
         /** Generous: an emulator on a shared CI runner can be slow. */
