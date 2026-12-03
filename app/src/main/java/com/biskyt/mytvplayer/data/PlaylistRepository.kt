@@ -436,11 +436,10 @@ class PlaylistRepository(
     /**
      * Makes [workDir], and deletes its files older than [KEEP_DOWNLOAD_MS]: M3U copies, and Xtream lists left by a refresh
      * that the system stopped part way. Old copies are only deleted well after they stop being reused, so a slow reader
-     * never loses its file. Also deletes the folder of list keys that versions before the list_sum table kept.
+     * never loses its file.
      */
     private fun prepareWorkDir() {
         workDir.mkdirs()
-        workDir.resolveSibling("lists").deleteRecursively()
         val old = System.currentTimeMillis() - KEEP_DOWNLOAD_MS
         workDir.listFiles()?.forEach { if (it.lastModified() < old) it.delete() }
     }

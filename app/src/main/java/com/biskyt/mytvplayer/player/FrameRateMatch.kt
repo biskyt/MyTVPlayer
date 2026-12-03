@@ -34,6 +34,9 @@ data class ScreenModes(val current: ScreenMode, val supported: List<ScreenMode>)
     val ratesAtThisSize: List<Float>
         get() = atThisSize.map { it.refreshRate }.distinct().sorted()
 
+    /** True when [current] fits a video of [frameRate] frames a second (see [choose]): no change is necessary. */
+    fun fits(frameRate: Float): Boolean = frameRate.isFinite() && frameRate > 0f && multiple(current.refreshRate, frameRate) != null
+
     /**
      * The mode to ask for, to play a video of [frameRate] frames a second; null when no change is necessary or no mode
      * fits. Only modes of the same size as [current] are chosen. A mode fits when its rate is the frame rate (an exact
@@ -41,8 +44,7 @@ data class ScreenModes(val current: ScreenMode, val supported: List<ScreenMode>)
      * each frame, so 23.976 and 24, 29.97 and 30, and 59.94 and 60 stay apart. When [current] fits already, it is kept.
      */
     fun choose(frameRate: Float): Int? {
-        if (!frameRate.isFinite() || frameRate <= 0f) return null
-        if (multiple(current.refreshRate, frameRate) != null) return null
+        if (!frameRate.isFinite() || frameRate <= 0f || fits(frameRate)) return null
         return atThisSize
             .mapNotNull { mode -> multiple(mode.refreshRate, frameRate)?.let { mode to it } }
             .minByOrNull { (_, times) -> times }
@@ -87,10 +89,14 @@ fun videoFrameRate(tracks: Tracks): Float? = tracks.groups.filter { it.type == C
 class FrameRateMatch(private val window: Window, private val display: Display) {
     private var before: Int? = null
 
-    /** Asks for the mode that fits [frameRate]. With no mode that fits, or a rate not known, nothing changes. */
+    /**
+     * Asks for the mode that fits [frameRate]. When the current mode fits, nothing changes. With no mode that fits, or a
+     * rate not known, the window's own choice comes back ([restore]): the mode of the last video does not stay.
+     */
     fun match(frameRate: Float?) {
-        frameRate ?: return
-        val id = display.screenModes().choose(frameRate) ?: return
+        val modes = display.screenModes()
+        if (frameRate != null && modes.fits(frameRate)) return
+        val id = frameRate?.let(modes::choose) ?: return restore()
         val attributes = window.attributes
         if (attributes.preferredDisplayModeId == id) return
         if (before == null) before = attributes.preferredDisplayModeId

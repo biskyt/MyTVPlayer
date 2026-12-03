@@ -1,6 +1,7 @@
 package com.biskyt.mytvplayer.core.xtream
 
 import com.biskyt.mytvplayer.core.net.ServerReply
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.util.zip.CRC32
@@ -33,7 +34,7 @@ class XtreamClientTest {
 
     /** Downloads [list] (of [categoryId], or all) to a file, as a refresh does, to read it from there. */
     private suspend fun downloaded(list: XtreamList, categoryId: String? = null): File =
-        temp.newFile().also { client.download(list, categoryId, it) }
+        temp.newFile().also { file -> file.outputStream().use { client.download(list, categoryId, it) } }
 
     @Before
     fun setUp() {
@@ -130,7 +131,7 @@ class XtreamClientTest {
             )
         )
         val streams = mutableListOf<XtreamLiveStream>()
-        val count = client.liveStreams(downloaded(XtreamList.LIVE, "5")) { streams += it }
+        val count = downloaded(XtreamList.LIVE, "5").inputStream().use { input -> client.liveStreams(input) { streams += it } }
         assertEquals(4, count)
         assertEquals(XtreamLiveStream(101, 1, "UK: ARENA 1 HD", "5", null, null, 7), streams[0])
         assertEquals(XtreamLiveStream(102, 2, "Kite Kids", "5", "http://x/logo.png", "kite.uk", 0), streams[1])
@@ -151,7 +152,7 @@ class XtreamClientTest {
         val body = """[{"num":1,"name":"Één","stream_id":1,"category_id":"5"}]"""
         server.enqueue(MockResponse().setBody(body))
         val file = temp.newFile()
-        val crc = client.download(XtreamList.LIVE, null, file)
+        val crc = file.outputStream().use { client.download(XtreamList.LIVE, null, it) }
         assertEquals(body, file.readText())
         assertEquals(CRC32().apply { update(body.toByteArray()) }.value, crc)
         // The whole list: no category asked for.
@@ -159,9 +160,9 @@ class XtreamClientTest {
 
         // The same bytes give the same checksum, and one byte changed gives another.
         server.enqueue(MockResponse().setBody(body))
-        assertEquals(crc, client.download(XtreamList.LIVE, null, temp.newFile()))
+        assertEquals(crc, client.download(XtreamList.LIVE, null, ByteArrayOutputStream()))
         server.enqueue(MockResponse().setBody(body.replace("Één", "Eén")))
-        assertTrue(crc != client.download(XtreamList.LIVE, null, temp.newFile()))
+        assertTrue(crc != client.download(XtreamList.LIVE, null, ByteArrayOutputStream()))
     }
 
     @Test
@@ -176,9 +177,11 @@ class XtreamClientTest {
         server.enqueue(MockResponse().setBody(Buffer().write(bytes)))
         var seen = 0
         var last = -1L
-        client.liveStreams(downloaded(XtreamList.LIVE)) {
-            seen++
-            last = it.streamId
+        downloaded(XtreamList.LIVE).inputStream().buffered().use { input ->
+            client.liveStreams(input) {
+                seen++
+                last = it.streamId
+            }
         }
         assertEquals(5000, seen)
         assertEquals(4999L, last)
@@ -186,7 +189,7 @@ class XtreamClientTest {
         // Cut off halfway: the channels before the cut have already been read, so the list wasn't read whole first.
         val half = temp.newFile().apply { writeBytes(bytes.copyOf(bytes.size / 2)) }
         seen = 0
-        runCatching { client.liveStreams(half) { seen++ } }
+        runCatching { half.inputStream().use { input -> client.liveStreams(input) { seen++ } } }
         assertTrue("$seen", seen in 1 until 5000)
 
         // A download cut off fails: a part of a list is never taken for the whole.
@@ -223,7 +226,7 @@ class XtreamClientTest {
             )
         )
         val movies = mutableListOf<XtreamMovie>()
-        assertEquals(2, client.movies(downloaded(XtreamList.MOVIES, "10")) { movies += it })
+        assertEquals(2, downloaded(XtreamList.MOVIES, "10").inputStream().use { input -> client.movies(input) { movies += it } })
         assertEquals("get_vod_streams", server.takeRequest().requestUrl!!.queryParameter("action"))
         assertEquals(XtreamMovie(501, 1, "EN - Dune (2021)", "10", "http://p/d.jpg", 8.1, 1_700_000_000, "mkv"), movies[0])
         assertNull(movies[1].rating)
@@ -236,7 +239,7 @@ class XtreamClientTest {
             )
         )
         val series = mutableListOf<XtreamSeries>()
-        client.series(downloaded(XtreamList.SERIES)) { series += it }
+        downloaded(XtreamList.SERIES).inputStream().use { input -> client.series(input) { series += it } }
         assertEquals("get_series", server.takeRequest().requestUrl!!.queryParameter("action"))
         assertEquals(XtreamSeries(77, 3, "Line of Duty", "20", "http://p/l.jpg", 8.7, 2012, 1_690_000_000), series.single())
     }

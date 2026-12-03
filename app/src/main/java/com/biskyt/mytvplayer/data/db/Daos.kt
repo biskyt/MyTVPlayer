@@ -924,6 +924,13 @@ interface VodDao {
     @Query("SELECT (SELECT COUNT(*) FROM movie WHERE playlistId = :pid) + (SELECT COUNT(*) FROM series WHERE playlistId = :pid)")
     suspend fun titleCount(pid: Long): Int
 
+    /** The stored films ([type] CAT_MOVIE) or series (CAT_SERIES) of the playlist. */
+    @Query(
+        """SELECT CASE :type WHEN '$CAT_MOVIE' THEN (SELECT COUNT(*) FROM movie WHERE playlistId = :pid)
+             ELSE (SELECT COUNT(*) FROM series WHERE playlistId = :pid) END"""
+    )
+    suspend fun titleCount(pid: Long, type: String): Int
+
     // The titles first, then the category of each one found: not for every title that matches a short query.
     @Query(
         """SELECT h.id, h.title, h.year, h.imageUrl, c.name AS category, c.lang AS categoryLang FROM (

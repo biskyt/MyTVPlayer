@@ -100,10 +100,18 @@ class MatchFrameRateTest {
         val shown = show(player, on = true)
         assertEquals(at50, asked)
 
-        // A channel whose rate is not known changes nothing: the screen does not go black at each zap.
+        // A channel whose rate is not known gives the default mode back: a 30 fps channel does not stay at 50 Hz.
         compose.runOnUiThread { player.play(Format.NO_VALUE.toFloat()) }
         compose.waitForIdle()
+        assertEquals(0, asked)
+
+        // So does a video that no mode fits (23.976 fps: only 24 Hz is offered).
+        compose.runOnUiThread { player.play(25f) }
+        compose.waitForIdle()
         assertEquals(at50, asked)
+        compose.runOnUiThread { player.play(23.976f) }
+        compose.waitForIdle()
+        assertEquals(0, asked)
 
         compose.runOnUiThread { player.play(24f) }
         compose.waitForIdle()
@@ -111,6 +119,12 @@ class MatchFrameRateTest {
 
         shown(false)
         compose.waitForIdle()
+        assertEquals(0, asked)
+    }
+
+    @Test
+    fun `a video that fits the screen's mode now changes nothing`() {
+        show(VideoPlayer(30f), on = true)
         assertEquals(0, asked)
     }
 

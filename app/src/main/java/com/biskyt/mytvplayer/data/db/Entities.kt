@@ -55,6 +55,10 @@ data class PlaylistEntity(
  * XtreamLists). [type] is a category type ([CAT_LIVE], [CAT_MOVIE] or [CAT_SERIES]). A refresh that finds the same key
  * does not read the list. The key is deleted with its playlist, and when the playlist's address, login or proxy
  * changes, so that the next refresh reads every list.
+ *
+ * This is the first table with a foreign key. Because of it, Room turns on `PRAGMA foreign_keys` for every connection.
+ * So the database enforces each foreign key added later. Also, a REPLACE of a parent row deletes that row first, and its
+ * ON DELETE CASCADE then deletes the child rows.
  */
 @Entity(
     tableName = "list_sum",

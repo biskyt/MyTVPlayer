@@ -26,7 +26,7 @@ import com.biskyt.mytvplayer.data.db.VOD_MOVIE
 import com.biskyt.mytvplayer.data.db.VodCard
 import com.biskyt.mytvplayer.data.db.VodFavouriteEntity
 import com.biskyt.mytvplayer.data.db.WatchProgressEntity
-import java.io.File
+import java.io.InputStream
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.Dispatchers
@@ -421,7 +421,7 @@ class VodRepository(
         client: XtreamClient,
         fetchCategories: suspend () -> List<XtreamCategory>,
         list: XtreamList,
-        read: suspend (File, suspend (T) -> Unit) -> Int,
+        read: suspend (InputStream, suspend (T) -> Unit) -> Int,
         categoryOf: (T) -> String,
         rows: (onProgress: (Int) -> Unit) -> RowSync<E>,
         onProgress: (Int) -> Unit,
@@ -445,7 +445,9 @@ class VodRepository(
                 categories.refreshCounts(playlistId, type)
             }
         }
-        return batch.count
+        if (key != null) return batch.count
+        // A list not read gives no progress count from its rows: report the stored count instead.
+        return vod.titleCount(playlistId, type).also(onProgress)
     }
 
     private companion object {

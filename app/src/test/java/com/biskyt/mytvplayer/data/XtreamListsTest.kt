@@ -3,6 +3,8 @@ package com.biskyt.mytvplayer.data
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.biskyt.mytvplayer.core.xtream.XtreamList
+import com.biskyt.mytvplayer.core.xtream.XtreamLiveStream
 import com.biskyt.mytvplayer.data.db.AppDatabase
 import com.biskyt.mytvplayer.data.db.CAT_LIVE
 import com.biskyt.mytvplayer.data.db.CAT_MOVIE
@@ -14,7 +16,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -27,7 +33,7 @@ import org.robolectric.annotation.Config
 
 /**
  * An Xtream refresh downloads each list first, and reads it only when it changed since the last refresh that wrote it
- * (see XtreamLists). A list that is read gives a progress count; one that is not read gives none.
+ * (see XtreamLists). A channel list that is read gives a progress count; one that is not read gives none.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = PlainApp::class)
@@ -60,11 +66,19 @@ class XtreamListsTest {
         provider.close()
     }
 
-    /** Refreshes the films and series; true when a list was read. */
+    /**
+     * Refreshes the films and series; true when a list was read. A read writes again each row that differs from its
+     * list, so an image address changed here first shows a read. A list not read gives a progress count too.
+     */
     private suspend fun vodRead(id: Long): Boolean {
-        var read = false
-        vod.sync(playlists.get(id)!!) { read = true }
-        return read
+        val sql = db.openHelper.writableDatabase
+        sql.execSQL("UPDATE movie SET posterUrl = '$CHANGED' WHERE playlistId = $id")
+        sql.execSQL("UPDATE series SET coverUrl = '$CHANGED' WHERE playlistId = $id")
+        vod.sync(playlists.get(id)!!)
+        return sql.query(
+            "SELECT (SELECT COUNT(*) FROM movie WHERE playlistId = $id AND posterUrl != '$CHANGED') + " +
+                "(SELECT COUNT(*) FROM series WHERE playlistId = $id AND coverUrl != '$CHANGED')"
+        ).use { it.moveToFirst() && it.getInt(0) > 0 }
     }
 
     /** Refreshes the channels; true when their list was read. */
@@ -186,6 +200,59 @@ class XtreamListsTest {
     }
 
     @Test
+    fun `a refresh that reads no list of films and series reports their stored count`() = runBlocking {
+        val id = refreshed()
+        var progress = 0
+        vod.sync(playlists.get(id)!!) { progress = it }
+        assertEquals(db.vod().titleCount(id), progress)
+        assertTrue(progress > 0)
+    }
+
+    @Test
+    fun `a refresh cancelled during a list download leaves no list file`() = runBlocking {
+        val id = playlists.add("Home", provider.url, "me", "secret")
+        val dir = context.cacheDir.resolve("test-playlists")
+        fun listFiles() = dir.listFiles().orEmpty().map { it.name }.filter { it.startsWith("list") }
+        provider.streamsDelayMs = 1_000
+        val refresh = launch(Dispatchers.IO) { playlists.syncChannels(id) }
+        // The file is made before its download starts.
+        withTimeout(5_000) { while (listFiles().isEmpty()) delay(10) }
+        refresh.cancelAndJoin()
+        assertEquals(emptyList<String>(), listFiles())
+    }
+
+    @Test
+    fun `a cache that cannot hold the list files still refreshes, with each list read as it downloads`() = runBlocking {
+        // A file where the folder must be: no list file can be made.
+        val notAFolder = context.cacheDir.resolve("not-a-folder").apply { writeText("") }
+        val repo = PlaylistRepository(db, OkHttpClient(), settings, epg, notAFolder, categoryStore)
+        val id = repo.add("Home", provider.url, "me", "secret")
+        assertEquals(3, repo.syncChannels(id))
+        assertEquals(3, db.channels().count(id))
+        VodRepository(db, repo, categoryStore).sync(repo.get(id)!!)
+        assertEquals(setOf("Dune", "Paddington 2", "Heat"), titles(id))
+        // No key is saved: the next refresh reads the lists again.
+        assertEquals(emptyList<Long>(), keys(id))
+    }
+
+    @Test
+    fun `with too little free space, a list is read as it downloads, with no file and no skip`() = runBlocking {
+        val id = playlists.add("Home", provider.url, "me", "secret")
+        val dir = context.cacheDir.resolve("test-low-space")
+        val lists = XtreamLists(categoryStore, db.listSums(), dir, { dir.mkdirs() }) { 0L }
+        val client = playlists.client(playlists.get(id)!!)
+        repeat(2) {
+            val names = mutableListOf<String>()
+            val key = lists.readIfChanged(id, CAT_LIVE, client, XtreamList.LIVE, client::liveStreams, XtreamLiveStream::categoryId) {
+                names += it.name
+            }
+            assertEquals(listOf("UK: CHANNEL ONE HD", "UK: ARENA SPRTS 1 FHD", "UK: KITE KIDZ"), names)
+            assertEquals(null, key!!.value)
+            assertEquals(emptyList<String>(), dir.list().orEmpty().toList())
+        }
+    }
+
+    @Test
     fun `deleting a playlist deletes its list keys`() = runBlocking {
         val id = refreshed()
         playlists.delete(id)
@@ -210,5 +277,10 @@ class XtreamListsTest {
         assertEquals(emptyList<Long>(), keys(id))
         assertTrue(channelsRead(id))
         assertEquals(3, db.channels().count(id))
+    }
+
+    private companion object {
+        /** An image address that no list gives (see vodRead). */
+        const val CHANGED = "changed"
     }
 }
