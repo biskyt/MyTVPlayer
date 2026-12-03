@@ -84,6 +84,7 @@ import com.biskyt.mytvplayer.core.player.isMedia
 import com.biskyt.mytvplayer.core.player.passedOnByPanels
 import com.biskyt.mytvplayer.data.Settings
 import com.biskyt.mytvplayer.data.programmeTitle
+import com.biskyt.mytvplayer.player.MatchFrameRate
 import com.biskyt.mytvplayer.player.PlaybackError
 import com.biskyt.mytvplayer.player.displayAddress
 import com.biskyt.mytvplayer.ui.LocalNavigator
@@ -241,6 +242,7 @@ internal fun PlayerFrame(
     }
     vm.sheet?.let { PlayerSheet(it, vm) }
     FocusFollowsOverlay(vm, root)
+    MatchFrameRate(vm.engine?.player) { settings.value?.matchFrameRate == true }
 }
 
 /**

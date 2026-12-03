@@ -7,6 +7,7 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
     alias(libs.plugins.roborazzi)
+    alias(libs.plugins.baselineprofile)
 }
 
 android {
@@ -17,9 +18,14 @@ android {
         applicationId = "com.biskyt.mytvplayer"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = 36
-        versionCode = 177
-        versionName = "1.48.0"
+        versionCode = 178
+        versionName = "1.49.0"
         ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
+        // TV boxes and phones are ARM. The emulator runs on CI (x86 or x86_64) ask for their ABI too:
+        // -PemulatorAbi=x86_64. This is for every build type, because the benchmark builds (benchmarkRelease and
+        // nonMinifiedRelease, see the :baselineprofile module) are made from release. Builds without it stay as devices
+        // get them.
+        providers.gradleProperty("emulatorAbi").orNull?.let { ndk { abiFilters += it } }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // The Google client for the sync between TVs (RELEASING.md › Sync between TVs): the environment (releases)
@@ -64,11 +70,6 @@ android {
     }
 
     buildTypes {
-        // TV boxes and phones are ARM. The emulator smoke tests on CI (x86 or x86_64) ask for theirs too:
-        // -PemulatorAbi=x86_64; other debug builds stay as devices get them.
-        debug {
-            providers.gradleProperty("emulatorAbi").orNull?.let { ndk { abiFilters += it } }
-        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
@@ -101,6 +102,8 @@ android {
 
     // Room's exported schemas, so migration tests can open old database versions.
     sourceSets["debug"].assets.srcDir("$projectDir/schemas")
+    // And in the emulator tests' own package, where MigrationTestHelper looks for them (MigrationDeviceTest).
+    sourceSets["androidTest"].assets.srcDir("$projectDir/schemas")
     // Test code that both the JVM tests and the emulator tests use: the Compose rules (testutil/ComposeRules.kt).
     sourceSets["test"].kotlin.srcDir("src/sharedTest/java")
     sourceSets["androidTest"].kotlin.srcDir("src/sharedTest/java")
@@ -144,6 +147,10 @@ ksp {
 
 dependencies {
     coreLibraryDesugaring(libs.desugar.jdk.libs)
+    // The baseline profile (the code compiled ahead of time), made by :baselineprofile. AndroidX ProfileInstaller
+    // installs it on devices that get the app from an APK or another store, not from Play. It comes with Compose and
+    // Coil already, so it is not a dependency of its own here.
+    baselineProfile(project(":baselineprofile"))
     implementation(project(":core"))
 
     implementation(platform(libs.compose.bom))
@@ -204,4 +211,5 @@ dependencies {
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.okhttp.mockwebserver)
     androidTestImplementation(libs.coroutines.test)
+    androidTestImplementation(libs.room.testing)
 }

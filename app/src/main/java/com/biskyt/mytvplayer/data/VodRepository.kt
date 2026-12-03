@@ -10,6 +10,8 @@ import com.biskyt.mytvplayer.core.xtream.EpisodeInfo
 import com.biskyt.mytvplayer.core.xtream.SeriesDetails
 import com.biskyt.mytvplayer.core.xtream.VodDetails
 import com.biskyt.mytvplayer.core.xtream.XtreamCategory
+import com.biskyt.mytvplayer.core.xtream.XtreamClient
+import com.biskyt.mytvplayer.core.xtream.XtreamList
 import com.biskyt.mytvplayer.core.xtream.XtreamMovie
 import com.biskyt.mytvplayer.core.xtream.XtreamSeries
 import com.biskyt.mytvplayer.data.db.AppDatabase
@@ -24,6 +26,7 @@ import com.biskyt.mytvplayer.data.db.VOD_MOVIE
 import com.biskyt.mytvplayer.data.db.VodCard
 import com.biskyt.mytvplayer.data.db.VodFavouriteEntity
 import com.biskyt.mytvplayer.data.db.WatchProgressEntity
+import java.io.InputStream
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.Dispatchers
@@ -343,64 +346,71 @@ class VodRepository(
         val movies = AtomicInteger()
         val series = AtomicInteger()
 
-        // Each list on its own: a broken movie list shouldn't stop series loading (the failure is reported after).
-        suspend fun guarded(block: suspend () -> Int): Int = try {
-            block()
-        } catch (e: java.io.IOException) {
-            failure.compareAndSet(null, e)
-            0
-        }
         // Both lists at once (the owner, 2026-11-22): their downloads and reading go on side by side, on two of the
         // TV's cores. The database writes their batches one at a time.
         coroutineScope {
             launch(Dispatchers.IO) {
-                guarded {
+                failure.guarded {
                     syncKind(
                         p.id,
                         CAT_MOVIE,
+                        client,
                         client::movieCategories,
-                        { cat, emit -> client.movies(cat, emit) },
+                        XtreamList.MOVIES,
+                        client::movies,
                         XtreamMovie::categoryId,
-                        vod::insertMovies,
-                        vod::deleteStaleMovies,
+                        { db.movieRows(p.id, it) },
                         {
                             movies.set(it)
                             onProgress(it + series.get())
                         }
-                    ) { m, stamp ->
-                        val clean = VodTitles.clean(m.name, series = false)
-                        MovieEntity(
-                            p.id, m.streamId, clean.title, clean.year, m.categoryId, m.posterUrl, m.rating, m.added, m.extension,
-                            m.number, stamp
-                        )
-                    }
+                    ) { movieEntity(p.id, it) }
                 }
             }
             launch(Dispatchers.IO) {
-                guarded {
+                failure.guarded {
                     syncKind(
                         p.id,
                         CAT_SERIES,
+                        client,
                         client::seriesCategories,
-                        { cat, emit -> client.series(cat, emit) },
+                        XtreamList.SERIES,
+                        client::series,
                         XtreamSeries::categoryId,
-                        vod::insertSeries,
-                        vod::deleteStaleSeries,
+                        { db.seriesRows(p.id, it) },
                         {
                             series.set(it)
                             onProgress(movies.get() + it)
                         }
-                    ) { s, stamp ->
-                        val clean = VodTitles.clean(s.name, series = true)
-                        SeriesEntity(
-                            p.id, s.seriesId, clean.title, s.year ?: clean.year, s.categoryId, s.coverUrl, s.rating, s.lastModified,
-                            s.number, stamp
-                        )
-                    }
+                    ) { seriesEntity(p.id, it) }
                 }
             }
         }
         failure.get()?.let { throw it }
+    }
+
+    private fun movieEntity(playlistId: Long, m: XtreamMovie): MovieEntity {
+        val clean = VodTitles.clean(m.name, series = false)
+        return MovieEntity(
+            playlistId, m.streamId, clean.title, clean.year, m.categoryId, m.posterUrl, m.rating, m.added, m.extension, m.number
+        )
+    }
+
+    private fun seriesEntity(playlistId: Long, s: XtreamSeries): SeriesEntity {
+        val clean = VodTitles.clean(s.name, series = true)
+        return SeriesEntity(
+            playlistId, s.seriesId, clean.title, s.year ?: clean.year, s.categoryId, s.coverUrl, s.rating, s.lastModified,
+            s.number
+        )
+    }
+
+    /** Runs one list on its own: a broken movie list doesn't stop series loading. The first failure is kept for after. */
+    private suspend fun AtomicReference<java.io.IOException?>.guarded(block: suspend () -> Int) {
+        try {
+            block()
+        } catch (e: java.io.IOException) {
+            compareAndSet(null, e)
+        }
     }
 
     /** One list (movies or series): categories, then the included items in batches, then what the provider dropped. */
@@ -408,32 +418,39 @@ class VodRepository(
     private suspend fun <T, E> syncKind(
         playlistId: Long,
         type: String,
+        client: XtreamClient,
         fetchCategories: suspend () -> List<XtreamCategory>,
-        fetch: suspend (categoryId: String?, emit: suspend (T) -> Unit) -> Unit,
+        list: XtreamList,
+        read: suspend (InputStream, suspend (T) -> Unit) -> Int,
         categoryOf: (T) -> String,
-        insert: suspend (List<E>) -> Unit,
-        deleteStale: suspend (playlistId: Long, stamp: Long) -> Unit,
+        rows: (onProgress: (Int) -> Unit) -> RowSync<E>,
         onProgress: (Int) -> Unit,
-        toEntity: (T, stamp: Long) -> E
+        toEntity: (T) -> E
     ): Int {
         // Live-only accounts have no movie or series section (the request fails or returns nothing): nothing to do.
         val remote = runCatching { fetchCategories() }.getOrDefault(emptyList())
         if (remote.isEmpty()) return 0
-        categoryStore.store(playlistId, type, remote)
-        val stamp = System.currentTimeMillis()
-        // Large batches: an open grid reloads after each one.
-        val batch = Batch(BATCH, insert, onProgress)
-        categoryStore.forIncluded(playlistId, type, categoryOf, fetch) { batch.add(toEntity(it, stamp)) }
+        val categoriesChanged = categoryStore.store(playlistId, type, remote)
+        val batch = rows(onProgress)
+        val lists = playlists.lists
+        val key = lists.readIfChanged(playlistId, type, client, list, read, categoryOf) { batch.add(toEntity(it)) }
         batch.flush()
-        db.withTransaction {
-            deleteStale(playlistId, stamp)
-            categories.refreshCounts(playlistId, type)
+        // The counts can change only when the list was read or a category was written.
+        if (key != null || categoriesChanged) {
+            db.withTransaction {
+                if (key != null) {
+                    batch.deleteStale()
+                    lists.save(playlistId, type, key)
+                }
+                categories.refreshCounts(playlistId, type)
+            }
         }
-        return batch.count
+        if (key != null) return batch.count
+        // A list not read gives no progress count from its rows: report the stored count instead.
+        return vod.titleCount(playlistId, type).also(onProgress)
     }
 
     private companion object {
-        const val BATCH = 2_000
         const val DETAILS_CACHE = 20
         const val FIND_LIMIT = 500
     }

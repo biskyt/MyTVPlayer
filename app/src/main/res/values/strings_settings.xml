@@ -36,6 +36,8 @@
     <string name="settings_passthrough_help">Send Dolby / DTS / Atmos to your soundbar or TV to decode. Turn off if you get no sound.</string>
     <string name="settings_surround_dolby">Send surround sound as Dolby Digital</string>
     <string name="settings_surround_dolby_help">Changes AAC 5.1 to Dolby Digital 5.1, for a soundbar or receiver that cannot decode multichannel AAC.</string>
+    <string name="settings_match_frame_rate">Match frame rate</string>
+    <string name="settings_match_frame_rate_help">Changes the screen\'s refresh rate to fit the video. The screen can go black for a moment when the rate changes.</string>
     <string name="settings_subtitles">Default subtitles</string>
     <!-- "Forced only" is the name of the option settings_subtitles_forced_only. -->
     <string name="settings_subtitles_help">Forced only shows subtitles just for foreign-language lines</string>

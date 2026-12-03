@@ -60,8 +60,8 @@ See also:
      PR runs read.
    - CI runs `:core:test :app:recordRoborazziDebug` (the unit tests, recording screenshots to `app/screenshots/`; don't
      commit those unless meant to). The emulator runs are on PRs (or started by hand), and skipped when every
-     changed file is one that can't reach the app: `.md`, `docs/`, `store/`, JVM tests and screenshots, or the other
-     workflows and their scripts (the list is `paths-ignore` in `emulator.yml`).
+     changed file is one that can't reach the app: `.md`, `docs/`, `store/`, JVM tests and screenshots, the benchmarks
+     (`baselineprofile/`), or the other workflows and their scripts (the list is `paths-ignore` in `emulator.yml`).
 8. Releases are built only for a tag, never for a plain merge to `main`. After each merged app change (see the standing
    instructions), start `release.yml` for `v<versionName>` on `main`. It signs and publishes the GitHub release with the APK and SHA256SUMS.
    - **It does not run the checks and tests again** (the owner, 2026-11-24, as MyTVLauncher): the PR's CI ran them on
@@ -232,7 +232,12 @@ These are built in already. Keep them when changing the areas they cover.
 - **Google Play:** each release uploads the `.aab` to closed testing (`alpha`); set-up is in RELEASING.md. Production is
   promoted by hand in Play Console.
 - **Done:** emulator smoke tests on CI for pull requests (`.github/workflows/emulator.yml`: Android TV 7.1, Android TV 9 and Google TV
-  16, free on GitHub's standard runners for a public repo). Tests live in `app/src/androidTest`; the debug build adds an
-  x86/x86_64 ABI only with `-PemulatorAbi=<arch>`. `.github/scripts/start-emulator.sh` boots the emulator itself:
+  16, free on GitHub's standard runners for a public repo). Tests live in `app/src/androidTest`; a build adds an
+  x86/x86_64 ABI only with `-PemulatorAbi=<arch>` (any build type, because the benchmark builds come from release;
+  `release.yml` does not use it). `.github/scripts/start-emulator.sh` boots the emulator itself:
   Google TV 16 drops off adb for a second or two after boot, which the usual runner action doesn't wait out.
+- **Baseline profile** (1.49.0, the owner's choice, 2026-12-03): `app/src/release/generated/baselineProfiles/` is
+  committed, and release builds include it. The **Benchmarks** workflow (`benchmark.yml`, started by hand only) makes
+  it again with `:baselineprofile` on an emulator, and measures start-up, the TV guide and channel changes. If the
+  Fire TV Stick 4K does not start faster with it, remove it.
 - **Optional:** per-entry user agent / referrer for M3U films and episodes.

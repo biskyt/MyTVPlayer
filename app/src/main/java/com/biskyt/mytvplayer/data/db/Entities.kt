@@ -2,6 +2,7 @@ package com.biskyt.mytvplayer.data.db
 
 import androidx.room.ColumnInfo
 import androidx.room.Entity
+import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import kotlinx.serialization.Serializable
@@ -48,6 +49,23 @@ data class PlaylistEntity(
     /** Channels are refreshed in the background when the last download is older than this. */
     fun isStale(now: Long = System.currentTimeMillis()) = now - lastSyncAt > 12 * 3_600_000L
 }
+
+/**
+ * The key of an Xtream list (live channels, films or series) that the last refresh of a playlist wrote (see
+ * XtreamLists). [type] is a category type ([CAT_LIVE], [CAT_MOVIE] or [CAT_SERIES]). A refresh that finds the same key
+ * does not read the list. The key is deleted with its playlist, and when the playlist's address, login or proxy
+ * changes, so that the next refresh reads every list.
+ *
+ * This is the first table with a foreign key. Because of it, Room turns on `PRAGMA foreign_keys` for every connection.
+ * So the database enforces each foreign key added later. Also, a REPLACE of a parent row deletes that row first, and its
+ * ON DELETE CASCADE then deletes the child rows.
+ */
+@Entity(
+    tableName = "list_sum",
+    primaryKeys = ["playlistId", "type"],
+    foreignKeys = [ForeignKey(PlaylistEntity::class, ["id"], ["playlistId"], onDelete = ForeignKey.CASCADE)]
+)
+data class ListSumEntity(val playlistId: Long, val type: String, val listKey: Long)
 
 /** What a category holds. */
 const val CAT_LIVE = "live"
@@ -118,7 +136,6 @@ data class MovieEntity(
     val extension: String,
     /** Provider order. */
     val position: Int,
-    val syncStamp: Long,
     /** M3U: where it plays from (Xtream movies are played by [streamId] and [extension]). */
     val streamUrl: String? = null
 )
@@ -141,8 +158,7 @@ data class SeriesEntity(
     val coverUrl: String?,
     val rating: Double?,
     val lastModified: Long,
-    val position: Int,
-    val syncStamp: Long
+    val position: Int
 )
 
 /** An episode from an M3U series playlist (Xtream episodes are fetched from the provider when a series is opened). */
@@ -155,8 +171,7 @@ data class EpisodeEntity(
     val number: Int,
     /** The playlist's title; blank when it gave none (the app names it when shown, see episodeTitle). */
     val title: String,
-    val streamUrl: String,
-    val syncStamp: Long
+    val streamUrl: String
 )
 
 const val VOD_MOVIE = "movie"
@@ -267,7 +282,6 @@ data class ChannelEntity(
     val hidden: Boolean = false,
     val sortOrder: Int? = null,
     val position: Int = sortOrder ?: number,
-    @ColumnInfo(defaultValue = "0") val syncStamp: Long = 0,
     /** M3U channels carry their own URL (and sometimes required HTTP headers); Xtream URLs are built from the login. */
     val streamUrl: String? = null,
     val userAgent: String? = null,

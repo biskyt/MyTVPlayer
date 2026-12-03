@@ -4,6 +4,9 @@ import com.biskyt.mytvplayer.core.net.ServerReply
 import com.biskyt.mytvplayer.core.xtream.XtreamException.Reason
 import java.io.IOException
 import java.io.InputStream
+import java.io.OutputStream
+import java.util.zip.CRC32
+import java.util.zip.CheckedInputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -45,9 +48,16 @@ class XtreamException(
     }
 }
 
+/** The long lists, which a refresh downloads before it reads them (see XtreamClient.download). */
+enum class XtreamList(internal val action: String) {
+    LIVE("get_live_streams"),
+    MOVIES("get_vod_streams"),
+    SERIES("get_series"),
+}
+
 /**
- * Minimal Xtream Codes API client. Large responses (the live stream list can hold tens of thousands of entries)
- * are decoded as a stream, one element at a time, so the full list is never held in memory.
+ * Minimal Xtream Codes API client. Large responses (the live stream list can hold tens of thousands of entries) are
+ * saved to a file ([download]), then decoded one element at a time, so the full list is never held in memory.
  */
 class XtreamClient(private val http: OkHttpClient, private val credentials: XtreamCredentials) {
 
@@ -71,35 +81,51 @@ class XtreamClient(private val http: OkHttpClient, private val credentials: Xtre
         get(apiUrl(action)) { input -> json.decodeArray(input).mapNotNull { it.toCategory() }.toList() }
     }
 
-    /**
-     * Streams live channels to [onStream]. Pass [categoryId] to fetch a single category.
-     * Returns the number of channels read.
-     */
-    suspend fun liveStreams(categoryId: String? = null, onStream: suspend (XtreamLiveStream) -> Unit): Int =
-        list("get_live_streams", categoryId, { it.toLiveStream() }, onStream)
-
-    /** Streams the movie list to [onMovie], like [liveStreams]. */
-    suspend fun movies(categoryId: String? = null, onMovie: suspend (XtreamMovie) -> Unit): Int =
-        list("get_vod_streams", categoryId, { it.toMovie() }, onMovie)
-
-    /** Streams the series list to [onSeries], like [liveStreams]. */
-    suspend fun series(categoryId: String? = null, onSeries: suspend (XtreamSeries) -> Unit): Int =
-        list("get_series", categoryId, { it.toSeries() }, onSeries)
-
-    private suspend fun <T> list(action: String, categoryId: String?, parse: (JsonElement) -> T?, onItem: suspend (T) -> Unit): Int =
-        withContext(Dispatchers.IO) {
-            val url = apiUrl(action) { if (categoryId != null) addQueryParameter("category_id", categoryId) }
-            get(url) { input ->
-                var count = 0
-                json.decodeArray(input).forEach { el ->
-                    parse(el)?.let {
-                        onItem(it)
-                        count++
-                    }
-                }
-                count
+    private suspend inline fun <T> readList(input: InputStream, parse: (JsonElement) -> T?, onItem: suspend (T) -> Unit): Int {
+        var count = 0
+        json.decodeArray(input).forEach { el ->
+            parse(el)?.let {
+                onItem(it)
+                count++
             }
         }
+        return count
+    }
+
+    /**
+     * Gets [list] (of one category, or all) and gives its body to [read] as it comes. A refresh uses it to read a list
+     * without saving it first, when the cache has too little space for the list.
+     */
+    suspend fun <R> fetch(list: XtreamList, categoryId: String?, read: suspend (InputStream) -> R): R = withContext(Dispatchers.IO) {
+        get(apiUrl(list.action) { if (categoryId != null) addQueryParameter("category_id", categoryId) }) { read(it) }
+    }
+
+    /**
+     * Downloads [list] (of one category, or all) to [out] as it comes, without reading it. Returns the CRC-32 of its
+     * bytes: a list with the same bytes as at the last refresh need not be read again. [out] stays open. Read the
+     * saved list with [liveStreams], [movies] or [series].
+     */
+    suspend fun download(list: XtreamList, categoryId: String?, out: OutputStream): Long = fetch(list, categoryId) { input ->
+        val checked = CheckedInputStream(input, CRC32())
+        checked.copyTo(out)
+        checked.checksum.value
+    }
+
+    /**
+     * Reads live channels from [input] (a list saved by [download], or the body from [fetch]), one at a time, so the
+     * full list is never held in memory. Returns the number of channels read.
+     */
+    suspend fun liveStreams(input: InputStream, onStream: suspend (XtreamLiveStream) -> Unit): Int =
+        readItems(input, { it.toLiveStream() }, onStream)
+
+    /** Reads movies from [input], as [liveStreams] reads channels. */
+    suspend fun movies(input: InputStream, onMovie: suspend (XtreamMovie) -> Unit): Int = readItems(input, { it.toMovie() }, onMovie)
+
+    /** Reads series from [input], as [liveStreams] reads channels. */
+    suspend fun series(input: InputStream, onSeries: suspend (XtreamSeries) -> Unit): Int = readItems(input, { it.toSeries() }, onSeries)
+
+    private suspend fun <T> readItems(input: InputStream, parse: (JsonElement) -> T?, onItem: suspend (T) -> Unit): Int =
+        withContext(Dispatchers.IO) { readable { readList(input, parse, onItem) } }
 
     suspend fun movieDetails(streamId: Long): VodDetails = withContext(Dispatchers.IO) {
         get(apiUrl("get_vod_info") { addQueryParameter("vod_id", streamId.toString()) }) { json.decodeFromStream(it).toMovieDetails() }
@@ -167,14 +193,17 @@ class XtreamClient(private val http: OkHttpClient, private val credentials: Xtre
                 throw XtreamException("Server returned error ${it.code}$said", reason = Reason.SERVER_ERROR, code = it.code, reply = reply)
             }
             val body = it.body?.byteStream() ?: throw XtreamException("Empty response from server", reason = Reason.EMPTY_RESPONSE)
-            return try {
-                read(body)
-            } catch (e: SerializationException) {
-                throw XtreamException("Unexpected response from server", e, Reason.UNEXPECTED_RESPONSE)
-            } catch (e: NoSuchElementException) {
-                throw XtreamException("Empty response from server", e, Reason.EMPTY_RESPONSE)
-            }
+            return readable { read(body) }
         }
+    }
+
+    /** Runs [read]. A response that can't be read becomes a readable XtreamException. */
+    private inline fun <T> readable(read: () -> T): T = try {
+        read()
+    } catch (e: SerializationException) {
+        throw XtreamException("Unexpected response from server", e, Reason.UNEXPECTED_RESPONSE)
+    } catch (e: NoSuchElementException) {
+        throw XtreamException("Empty response from server", e, Reason.EMPTY_RESPONSE)
     }
 
     @OptIn(ExperimentalSerializationApi::class)

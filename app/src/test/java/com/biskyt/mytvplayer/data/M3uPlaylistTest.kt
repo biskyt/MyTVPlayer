@@ -140,7 +140,7 @@ class M3uPlaylistTest {
         val id = playlists.addM3u("Free", provider.url + "free.m3u", moviesUrl = provider.url + "vod.m3u")
         vod.sync(playlists.get(id)!!)
         val bunny = db.vod().searchMovies(id, "%", 10).single()
-        db.vod().deleteStaleMovies(id, Long.MAX_VALUE) // so a reload would show
+        db.playlists().deleteMovies(id) // so a reload would show
 
         vod.sync(playlists.get(id)!!)
         assertTrue(db.vod().searchMovies(id, "%", 10).isEmpty())

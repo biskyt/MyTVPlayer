@@ -3,6 +3,7 @@ package com.biskyt.mytvplayer.data.db
 import android.content.Context
 import androidx.room.AutoMigration
 import androidx.room.Database
+import androidx.room.DeleteColumn
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.AutoMigrationSpec
@@ -11,7 +12,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import com.biskyt.mytvplayer.core.epg.CategoryLanguageDetector
 
 @Database(
-    version = 15,
+    version = 17,
     exportSchema = true,
     // 2: M3U playlists (playlist.kind; channel.streamUrl/userAgent/referrer).
     // 3: movies and series (category.type; movie, series, watch_progress, vod_favourite).
@@ -27,6 +28,8 @@ import com.biskyt.mytvplayer.core.epg.CategoryLanguageDetector
     // 12: a proxy for each playlist (playlist.proxyType, proxyHost, proxyPort, proxyUsername, proxyPassword).
     // 13: the user's choices, with when each last changed, for the sync between TVs (sync_choice).
     // 15: radio stations (channel.radio).
+    // 16: the key of each Xtream list that a playlist's last refresh wrote (list_sum).
+    // 17: no syncStamp in channel, movie, series and episode (see DropSyncStamp).
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
@@ -40,14 +43,16 @@ import com.biskyt.mytvplayer.core.epg.CategoryLanguageDetector
         AutoMigration(from = 11, to = 12),
         AutoMigration(from = 12, to = 13),
         AutoMigration(from = 13, to = 14),
-        AutoMigration(from = 14, to = 15)
+        AutoMigration(from = 14, to = 15),
+        AutoMigration(from = 15, to = 16),
+        AutoMigration(from = 16, to = 17, spec = AppDatabase.DropSyncStamp::class)
     ],
     entities = [
         PlaylistEntity::class, CategoryEntity::class, ChannelEntity::class, FavouriteEntity::class, RecentEntity::class,
         EpgSourceEntity::class, EpgChannelEntity::class, ProgrammeEntity::class, ChannelEpgMappingEntity::class,
         MovieEntity::class, SeriesEntity::class, EpisodeEntity::class, WatchProgressEntity::class, VodFavouriteEntity::class,
         PlaylistEpgSourceEntity::class, ParentalEntity::class, SyncTombstoneEntity::class,
-        SyncChoiceEntity::class
+        SyncChoiceEntity::class, ListSumEntity::class
     ]
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -60,6 +65,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun backup(): BackupDao
     abstract fun parental(): ParentalDao
     abstract fun choices(): SyncChoiceDao
+    abstract fun listSums(): ListSumDao
 
     /** Version 10: the adult categories that are already stored start restricted, as new ones do. */
     class RestrictAdult : AutoMigrationSpec {
@@ -67,6 +73,17 @@ abstract class AppDatabase : RoomDatabase() {
             db.execSQL("UPDATE category SET restricted = 1 WHERE lang = '${CategoryLanguageDetector.ADULT}'")
         }
     }
+
+    /**
+     * Version 17: the time of the last refresh that wrote each row is not kept any more (see RowSync). SQLite before 3.35
+     * (Android 7.1 has 3.9.2) cannot drop a column, so Room makes each table again: it makes a new table, copies the
+     * rows, drops the old table, renames the new one and makes the indexes again.
+     */
+    @DeleteColumn(tableName = "channel", columnName = "syncStamp")
+    @DeleteColumn(tableName = "movie", columnName = "syncStamp")
+    @DeleteColumn(tableName = "series", columnName = "syncStamp")
+    @DeleteColumn(tableName = "episode", columnName = "syncStamp")
+    class DropSyncStamp : AutoMigrationSpec
 
     /**
      * Gives space back to the system after large deletes (old programmes, removed playlists). SQLite never shrinks the

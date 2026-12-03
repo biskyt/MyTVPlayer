@@ -3,6 +3,15 @@
 Each version's section becomes its GitHub release notes, so it is written for the people using the app: plain
 English, one bullet of one sentence per change.
 
+## 1.49.0
+- Channel, film and series updates are faster.
+- Large TV guides load faster.
+- Guide updates write less to the TV's storage.
+- The app has a start-up profile for devices that do not get one from their app store, such as Fire TV.
+- A new Match frame rate setting changes the TV's refresh rate to suit each video.
+- Stream info shows the screen's mode and the refresh rates that the TV offers.
+- A rare fault that could close catch-up as it starts is fixed.
+
 ## 1.48.0
 - The app no longer offers a built-in playlist.
 - When a channel's guide has programmes that overlap, only one of them shows as on now, also in the TV guide.

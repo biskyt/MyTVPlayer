@@ -63,8 +63,10 @@ class CategoryStore(
      * Movie and series categories are often named without a language ("Action", "Netflix Movies"); those are taken to
      * be in the provider's main language and included too. A movie or series list the user unticked entirely is off:
      * new categories in it stay unticked too.
+     *
+     * Returns true when it wrote a category: one was new, changed or deleted.
      */
-    suspend fun store(playlistId: Long, type: String, remote: List<XtreamCategory>, groupByName: Boolean = false) {
+    suspend fun store(playlistId: Long, type: String, remote: List<XtreamCategory>, groupByName: Boolean = false): Boolean {
         val vod = type != CAT_LIVE
         val existing = categories.all(playlistId, type).associateBy { it.categoryId }
         val switchedOff = vod && existing.isNotEmpty() && existing.values.none { it.included }
@@ -94,10 +96,14 @@ class CategoryStore(
         }
         // Those the provider no longer has go.
         val gone = if (remote.isEmpty()) emptyList() else existing.keys.filter { it !in remoteIds }
+        // Only the new or changed ones are written: writes are slow on a TV, and each makes the open lists read again.
+        val changed = items.filter { it != existing[it.categoryId] }
+        if (changed.isEmpty() && gone.isEmpty()) return false
         db.withTransaction {
-            categories.upsert(items)
+            categories.upsert(changed)
             gone.chunked(MAX_SQL_ARGS).forEach { categories.delete(playlistId, type, it) }
         }
+        return true
     }
 
     /**
@@ -161,27 +167,20 @@ class CategoryStore(
     }
 
     /**
-     * Reads the items of included categories of [type]: with just a few included, one request per category;
-     * otherwise the whole list once, dropping the rest as it streams in.
+     * The included categories of [type], and the requests that get their items: with just a few included, one request
+     * for each category; otherwise one request for the whole list, of which the other items are dropped. Null when
+     * none is included.
      */
-    suspend fun <T> forIncluded(
-        playlistId: Long,
-        type: String,
-        categoryOf: (T) -> String,
-        fetch: suspend (categoryId: String?, emit: suspend (T) -> Unit) -> Unit,
-        onItem: suspend (T) -> Unit
-    ) {
+    suspend fun requests(playlistId: Long, type: String): Requests? {
         val all = categories.all(playlistId, type)
         val included = all.filter { it.included }.mapTo(HashSet()) { it.categoryId }
-        if (included.isEmpty()) return
-        // Items are checked in both cases: some panels ignore the category asked for and send everything.
-        val keep: suspend (T) -> Unit = { item -> if (categoryOf(item) in included) onItem(item) }
-        if (included.size <= PER_CATEGORY_LIMIT && included.size * 2 < all.size) {
-            for (cat in included) fetch(cat, keep)
-        } else {
-            fetch(null, keep)
-        }
+        if (included.isEmpty()) return null
+        val perCategory = included.size <= PER_CATEGORY_LIMIT && included.size * 2 < all.size
+        return Requests(included, if (perCategory) included.sorted() else listOf(null))
     }
+
+    /** The [included] categories, and the [categories] to ask for (null: the whole list). */
+    class Requests(val included: Set<String>, val categories: List<String?>)
 
     private companion object {
         const val PER_CATEGORY_LIMIT = 20
