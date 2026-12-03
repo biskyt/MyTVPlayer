@@ -20,6 +20,9 @@ private const val LOAD_MS = 90_000L
 /** How long a channel is left to play (or to fail) before Back. */
 private const val PLAY_MS = 5_000L
 
+/** How long the list can take to show again after Back. */
+private const val BACK_MS = 5_000L
+
 /**
  * Starts the app and, on a fresh install, adds the test playlist ([TestPlaylist]) as a user does. Then waits until its
  * channels are listed. A benchmark's set-up calls it once: Gradle installs the app again for each run, with no data.
@@ -85,7 +88,9 @@ fun MacrobenchmarkScope.mainJourneys() {
     screen.click("All channels")
     screen.click(TestPlaylist.channelName(1))
     SystemClock.sleep(PLAY_MS)
+    // The first Back can close the player's controls or its message; a second one leaves the player.
     device.pressBack()
+    if (screen.firstShown(TestPlaylist.channelName(1), timeoutMs = BACK_MS) == null) device.pressBack()
     screen.waitFor(TestPlaylist.channelName(1))
 
     // The list: the remote scrolls it (the keys can move the focus to the categories too).
