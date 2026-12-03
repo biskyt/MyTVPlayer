@@ -79,6 +79,12 @@ interface PlaylistDao {
     suspend fun deleteVodFavourites(pid: Long)
 }
 
+/** A category's number of channels (not hidden), movies or series now, by its type. */
+private const val COUNT_NOW = """CASE type
+             WHEN 'live' THEN (SELECT COUNT(*) FROM channel c WHERE c.playlistId = :pid AND c.categoryId = category.categoryId AND c.hidden = 0)
+             WHEN 'movie' THEN (SELECT COUNT(*) FROM movie m WHERE m.playlistId = :pid AND m.categoryId = category.categoryId)
+             ELSE (SELECT COUNT(*) FROM series s WHERE s.playlistId = :pid AND s.categoryId = category.categoryId) END"""
+
 @Dao
 interface CategoryDao {
     // Every query is for one [CategoryEntity.type]: live, movie or series.
@@ -123,12 +129,10 @@ interface CategoryDao {
     @Query("UPDATE category SET restricted = :restricted WHERE playlistId = :pid AND type = :type AND categoryId = :id")
     suspend fun setRestricted(pid: Long, type: String, id: String, restricted: Boolean)
 
+    /** Only the counts that changed are written: a refresh that changes nothing writes nothing. */
     @Query(
-        """UPDATE category SET channelCount = CASE type
-             WHEN 'live' THEN (SELECT COUNT(*) FROM channel c WHERE c.playlistId = :pid AND c.categoryId = category.categoryId AND c.hidden = 0)
-             WHEN 'movie' THEN (SELECT COUNT(*) FROM movie m WHERE m.playlistId = :pid AND m.categoryId = category.categoryId)
-             ELSE (SELECT COUNT(*) FROM series s WHERE s.playlistId = :pid AND s.categoryId = category.categoryId) END
-           WHERE playlistId = :pid AND type = :type"""
+        """UPDATE category SET channelCount = $COUNT_NOW
+           WHERE playlistId = :pid AND type = :type AND channelCount != $COUNT_NOW"""
     )
     suspend fun refreshCounts(pid: Long, type: String)
 
@@ -347,8 +351,16 @@ interface ChannelDao {
     @Upsert
     suspend fun upsert(items: List<ChannelEntity>)
 
-    @Query("DELETE FROM channel WHERE playlistId = :pid AND syncStamp != :stamp")
-    suspend fun deleteStale(pid: Long, stamp: Long)
+    /** At most [MAX_SQL_ARGS] [ids]. */
+    @Query("SELECT * FROM channel WHERE playlistId = :pid AND streamId IN (:ids)")
+    suspend fun byIds(pid: Long, ids: List<Long>): List<ChannelEntity>
+
+    @Query("SELECT streamId FROM channel WHERE playlistId = :pid")
+    suspend fun ids(pid: Long): List<Long>
+
+    /** At most [MAX_SQL_ARGS] [ids]. */
+    @Query("DELETE FROM channel WHERE playlistId = :pid AND streamId IN (:ids)")
+    suspend fun deleteIds(pid: Long, ids: List<Long>)
 
     @Query("UPDATE channel SET hidden = :hidden WHERE playlistId = :pid AND streamId = :id")
     suspend fun setHidden(pid: Long, id: Long, hidden: Boolean)
@@ -970,17 +982,38 @@ interface VodDao {
     @Query("DELETE FROM series WHERE playlistId = :pid AND categoryId = :cat")
     suspend fun deleteSeriesRows(pid: Long, cat: String)
 
-    @Query("DELETE FROM movie WHERE playlistId = :pid AND syncStamp != :stamp")
-    suspend fun deleteStaleMovies(pid: Long, stamp: Long)
+    // A refresh reads the stored rows of each batch, to write only those that changed, and then deletes those it
+    // didn't list (see RowSync). At most MAX_SQL_ARGS ids at a time.
 
-    @Query("DELETE FROM series WHERE playlistId = :pid AND syncStamp != :stamp")
-    suspend fun deleteStaleSeries(pid: Long, stamp: Long)
+    @Query("SELECT * FROM movie WHERE playlistId = :pid AND streamId IN (:ids)")
+    suspend fun moviesByIds(pid: Long, ids: List<Long>): List<MovieEntity>
+
+    @Query("SELECT streamId FROM movie WHERE playlistId = :pid")
+    suspend fun movieIds(pid: Long): List<Long>
+
+    @Query("DELETE FROM movie WHERE playlistId = :pid AND streamId IN (:ids)")
+    suspend fun deleteMovieIds(pid: Long, ids: List<Long>)
+
+    @Query("SELECT * FROM series WHERE playlistId = :pid AND seriesId IN (:ids)")
+    suspend fun seriesByIds(pid: Long, ids: List<Long>): List<SeriesEntity>
+
+    @Query("SELECT seriesId FROM series WHERE playlistId = :pid")
+    suspend fun seriesIds(pid: Long): List<Long>
+
+    @Query("DELETE FROM series WHERE playlistId = :pid AND seriesId IN (:ids)")
+    suspend fun deleteSeriesIds(pid: Long, ids: List<Long>)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertEpisodes(items: List<EpisodeEntity>)
 
-    @Query("DELETE FROM episode WHERE playlistId = :pid AND syncStamp != :stamp")
-    suspend fun deleteStaleEpisodes(pid: Long, stamp: Long)
+    @Query("SELECT * FROM episode WHERE playlistId = :pid AND episodeId IN (:ids)")
+    suspend fun episodesByIds(pid: Long, ids: List<Long>): List<EpisodeEntity>
+
+    @Query("SELECT episodeId FROM episode WHERE playlistId = :pid")
+    suspend fun episodeIds(pid: Long): List<Long>
+
+    @Query("DELETE FROM episode WHERE playlistId = :pid AND episodeId IN (:ids)")
+    suspend fun deleteEpisodeIds(pid: Long, ids: List<Long>)
 
     @Query("SELECT * FROM episode WHERE playlistId = :pid AND seriesId = :seriesId ORDER BY season, number")
     suspend fun episodes(pid: Long, seriesId: Long): List<EpisodeEntity>

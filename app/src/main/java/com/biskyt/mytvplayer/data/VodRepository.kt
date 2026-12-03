@@ -361,8 +361,7 @@ class VodRepository(
                         client::movieCategories,
                         { cat, emit -> client.movies(cat, emit) },
                         XtreamMovie::categoryId,
-                        vod::insertMovies,
-                        vod::deleteStaleMovies,
+                        { db.movieRows(p.id, it) },
                         {
                             movies.set(it)
                             onProgress(it + series.get())
@@ -384,8 +383,7 @@ class VodRepository(
                         client::seriesCategories,
                         { cat, emit -> client.series(cat, emit) },
                         XtreamSeries::categoryId,
-                        vod::insertSeries,
-                        vod::deleteStaleSeries,
+                        { db.seriesRows(p.id, it) },
                         {
                             series.set(it)
                             onProgress(movies.get() + it)
@@ -411,8 +409,7 @@ class VodRepository(
         fetchCategories: suspend () -> List<XtreamCategory>,
         fetch: suspend (categoryId: String?, emit: suspend (T) -> Unit) -> Unit,
         categoryOf: (T) -> String,
-        insert: suspend (List<E>) -> Unit,
-        deleteStale: suspend (playlistId: Long, stamp: Long) -> Unit,
+        rows: (onProgress: (Int) -> Unit) -> RowSync<E>,
         onProgress: (Int) -> Unit,
         toEntity: (T, stamp: Long) -> E
     ): Int {
@@ -421,23 +418,49 @@ class VodRepository(
         if (remote.isEmpty()) return 0
         categoryStore.store(playlistId, type, remote)
         val stamp = System.currentTimeMillis()
-        // Large batches: an open grid reloads after each one.
-        val batch = Batch(BATCH, insert, onProgress)
+        // Large batches: an open grid reloads after each one that changes something.
+        val batch = rows(onProgress)
         categoryStore.forIncluded(playlistId, type, categoryOf, fetch) { batch.add(toEntity(it, stamp)) }
         batch.flush()
         db.withTransaction {
-            deleteStale(playlistId, stamp)
+            batch.deleteStale()
             categories.refreshCounts(playlistId, type)
         }
         return batch.count
     }
 
     private companion object {
-        const val BATCH = 2_000
         const val DETAILS_CACHE = 20
         const val FIND_LIMIT = 500
     }
 }
+
+/** Batches of 2,000: an open grid reloads after each one that changes something. */
+private const val VOD_BATCH = 2_000
+
+/** Writes a refresh's movies of [playlistId], only those new or changed (see RowSync). */
+internal fun AppDatabase.movieRows(playlistId: Long, onProgress: (Int) -> Unit): RowSync<MovieEntity> = RowSync(
+    VOD_BATCH,
+    MovieEntity::streamId,
+    { vod().moviesByIds(playlistId, it) },
+    { old, new -> old == new.copy(syncStamp = old.syncStamp) },
+    vod()::insertMovies,
+    { vod().movieIds(playlistId) },
+    { vod().deleteMovieIds(playlistId, it) },
+    onProgress
+)
+
+/** Writes a refresh's series of [playlistId], only those new or changed (see RowSync). */
+internal fun AppDatabase.seriesRows(playlistId: Long, onProgress: (Int) -> Unit): RowSync<SeriesEntity> = RowSync(
+    VOD_BATCH,
+    SeriesEntity::seriesId,
+    { vod().seriesByIds(playlistId, it) },
+    { old, new -> old == new.copy(syncStamp = old.syncStamp) },
+    vod()::insertSeries,
+    { vod().seriesIds(playlistId) },
+    { vod().deleteSeriesIds(playlistId, it) },
+    onProgress
+)
 
 /** An episode's running time, if the provider gives it. */
 private val EpisodeInfo.runningMs: Long? get() = durationSec?.takeIf { it > 0 }?.times(1_000L)

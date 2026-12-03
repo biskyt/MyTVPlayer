@@ -114,9 +114,17 @@ internal class M3uVod(private val db: AppDatabase, private val playlists: Playli
         onProgress: (Int) -> Unit
     ) {
         val stamp = System.currentTimeMillis()
-        val movies = Batch(BATCH, vod::insertMovies, onProgress)
-        val series = Batch(BATCH, vod::insertSeries) { onProgress(movies.count + it) }
-        val episodes = Batch(BATCH, vod::insertEpisodes)
+        val movies = db.movieRows(playlistId, onProgress)
+        val series = db.seriesRows(playlistId) { onProgress(movies.count + it) }
+        val episodes = RowSync(
+            BATCH,
+            EpisodeEntity::episodeId,
+            { vod.episodesByIds(playlistId, it) },
+            { old, new -> old == new.copy(syncStamp = old.syncStamp) },
+            vod::insertEpisodes,
+            { vod.episodeIds(playlistId) },
+            { vod.deleteEpisodeIds(playlistId, it) }
+        )
         // Ids come from names, like M3U channels', so favourites and progress survive providers rewriting addresses.
         val ids = HashSet<Long>()
         val shows = HashMap<Long, Int>() // series id to episodes so far
@@ -156,9 +164,9 @@ internal class M3uVod(private val db: AppDatabase, private val playlists: Playli
         series.flush()
         episodes.flush()
         db.withTransaction {
-            vod.deleteStaleMovies(playlistId, stamp)
-            vod.deleteStaleSeries(playlistId, stamp)
-            vod.deleteStaleEpisodes(playlistId, stamp)
+            movies.deleteStale()
+            series.deleteStale()
+            episodes.deleteStale()
             categories.refreshCounts(playlistId, CAT_MOVIE)
             categories.refreshCounts(playlistId, CAT_SERIES)
         }

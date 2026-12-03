@@ -94,8 +94,11 @@ class CategoryStore(
         }
         // Those the provider no longer has go.
         val gone = if (remote.isEmpty()) emptyList() else existing.keys.filter { it !in remoteIds }
+        // Only the new or changed ones are written: writes are slow on a TV, and each makes the open lists read again.
+        val changed = items.filter { it != existing[it.categoryId] }
+        if (changed.isEmpty() && gone.isEmpty()) return
         db.withTransaction {
-            categories.upsert(items)
+            categories.upsert(changed)
             gone.chunked(MAX_SQL_ARGS).forEach { categories.delete(playlistId, type, it) }
         }
     }

@@ -360,7 +360,16 @@ class PlaylistRepository(
     private inner class ChannelWriter(private val playlistId: Long, onProgress: (Int) -> Unit) {
         val stamp = System.currentTimeMillis()
         private var prefs: Map<Long, ChannelPrefs>? = null
-        private val batch = Batch(BATCH, channels::upsert, onProgress)
+        private val batch = RowSync(
+            BATCH,
+            ChannelEntity::streamId,
+            { channels.byIds(playlistId, it) },
+            { old, new -> old == new.copy(syncStamp = old.syncStamp) },
+            channels::upsert,
+            { channels.ids(playlistId) },
+            { channels.deleteIds(playlistId, it) },
+            onProgress
+        )
 
         private suspend fun prefs() = prefs ?: channels.prefs(playlistId).associateBy { it.streamId }.also { prefs = it }
 
@@ -373,7 +382,7 @@ class PlaylistRepository(
         suspend fun finish(): Int {
             batch.flush()
             db.withTransaction {
-                channels.deleteStale(playlistId, stamp)
+                batch.deleteStale()
                 categories.refreshCounts(playlistId, CAT_LIVE)
             }
             playlists.setLastSync(playlistId, stamp)
