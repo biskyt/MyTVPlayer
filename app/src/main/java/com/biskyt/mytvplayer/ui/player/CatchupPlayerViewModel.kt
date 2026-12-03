@@ -71,6 +71,29 @@ class CatchupPlayerViewModel(
     private var openedAt = 0L
     private var tickJob: Job? = null
 
+    // Declared before init: its start can run at once (viewModelScope's Main.immediate), and it uses these.
+    /** How far into the stream that opened to skip once it can play: to the second asked for, inside its minute. */
+    private var skip = 0L
+
+    /** Where the stream skipped to (0: it did not skip). */
+    private var skippedTo = 0L
+
+    /** Set when a stream failed straight after its skip: the provider's streams are then opened with no skip. */
+    private var skipFails = false
+
+    /** Skips into a stream that opened at the start of its minute, if the stream can be skipped in. */
+    private val skipOnReady = object : Player.Listener {
+        override fun onPlaybackStateChanged(state: Int) {
+            val player = engine?.player ?: return
+            if (state != Player.STATE_READY || skip < MIN_SKIP_MS) return
+            if (player.isCurrentMediaItemSeekable) {
+                player.seekTo(skip)
+                skippedTo = skip
+            }
+            skip = 0
+        }
+    }
+
     init {
         // From the live channel by ◀: why the picture pauses, for as long as catch-up loads. Focus stays on the play
         // bar, where ◀ ▶ go on skipping (the owner, 2026-11-23).
@@ -129,28 +152,6 @@ class CatchupPlayerViewModel(
         val hls = if (p.isM3u) M3uCatchup.isHls(url, ch.streamUrl.orEmpty(), ch.catchupType.orEmpty()) else false
         engine?.play(url, hls = hls, userAgent = ch.userAgent, referrer = ch.referrer, proxy = p.proxy)
         if (!again) showControls(forSkip = screen.switched)
-    }
-
-    /** How far into the stream that opened to skip once it can play: to the second asked for, inside its minute. */
-    private var skip = 0L
-
-    /** Where the stream skipped to (0: it did not skip). */
-    private var skippedTo = 0L
-
-    /** Set when a stream failed straight after its skip: the provider's streams are then opened with no skip. */
-    private var skipFails = false
-
-    /** Skips into a stream that opened at the start of its minute, if the stream can be skipped in. */
-    private val skipOnReady = object : Player.Listener {
-        override fun onPlaybackStateChanged(state: Int) {
-            val player = engine?.player ?: return
-            if (state != Player.STATE_READY || skip < MIN_SKIP_MS) return
-            if (player.isCurrentMediaItemSeekable) {
-                player.seekTo(skip)
-                skippedTo = skip
-            }
-            skip = 0
-        }
     }
 
     /** How long the stream played, from where it skipped to. */
