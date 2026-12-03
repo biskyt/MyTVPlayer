@@ -263,6 +263,13 @@ fun PlaybackSettingsScreen() {
             }
         }
         item {
+            SettingRow(
+                stringResource(R.string.settings_match_frame_rate),
+                stringResource(R.string.settings_match_frame_rate_help),
+                { vm.update { it.copy(matchFrameRate = !it.matchFrameRate) } }
+            ) { Toggle(s.matchFrameRate) }
+        }
+        item {
             val mode = when (s.subtitleMode) {
                 SubtitleMode.OFF -> R.string.common_subtitles_off
                 SubtitleMode.FORCED_ONLY -> R.string.settings_subtitles_forced_only

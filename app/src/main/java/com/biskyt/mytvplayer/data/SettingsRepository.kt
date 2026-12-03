@@ -44,6 +44,8 @@ data class Settings(
     val audioPassthrough: Boolean = true,
     /** Decoded AAC surround sound is sent as Dolby Digital 5.1 (with passthrough on; see DolbyDigitalSink). */
     val surroundAsDolby: Boolean = false,
+    /** The screen's refresh rate follows the video's frame rate (see MatchFrameRate); off by default (the owner, 2026-12-03). */
+    val matchFrameRate: Boolean = false,
     /** The user's TMDB key (v3 key or v4 token); blank: TMDB is off. In backups, but not synced between TVs. */
     val tmdbKey: String = "",
     val subtitleMode: SubtitleMode = SubtitleMode.FORCED_ONLY,
@@ -98,6 +100,7 @@ class SettingsRepository(private val context: Context) {
         val skipForward = intPreferencesKey("skip_forward")
         val passthrough = booleanPreferencesKey("audio_passthrough")
         val surroundAsDolby = booleanPreferencesKey("surround_as_dolby")
+        val matchFrameRate = booleanPreferencesKey("match_frame_rate")
         val tmdbKey = stringPreferencesKey("tmdb_key")
         val aacUnchanged = booleanPreferencesKey("aac_unchanged")
         val aacInApp = booleanPreferencesKey("aac_in_app")
@@ -168,6 +171,7 @@ class SettingsRepository(private val context: Context) {
             skipForwardSec = valueOr(K.skipForward, d.skipForwardSec),
             audioPassthrough = valueOr(K.passthrough, d.audioPassthrough),
             surroundAsDolby = valueOr(K.surroundAsDolby, d.surroundAsDolby),
+            matchFrameRate = valueOr(K.matchFrameRate, d.matchFrameRate),
             tmdbKey = valueOr(K.tmdbKey, d.tmdbKey),
             subtitleMode = enumOr(this[K.subtitleMode], d.subtitleMode),
             subtitleLanguage = valueOr(K.subtitleLang, d.subtitleLanguage),
@@ -204,6 +208,7 @@ class SettingsRepository(private val context: Context) {
             prefs[K.skipForward] = s.skipForwardSec
             prefs[K.passthrough] = s.audioPassthrough
             prefs[K.surroundAsDolby] = s.surroundAsDolby
+            prefs[K.matchFrameRate] = s.matchFrameRate
             prefs[K.tmdbKey] = s.tmdbKey
             // Test settings of 1.22.1 to 1.22.3, since removed: their stored values go at the next save.
             prefs.remove(K.aacInApp)

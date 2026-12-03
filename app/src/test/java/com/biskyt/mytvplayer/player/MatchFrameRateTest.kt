@@ -1,0 +1,136 @@
+package com.biskyt.mytvplayer.player
+
+import android.app.Activity
+import android.os.Looper
+import android.view.Display
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalView
+import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.Player
+import androidx.media3.common.SimpleBasePlayer
+import androidx.media3.common.TrackGroup
+import androidx.media3.common.Tracks
+import androidx.media3.common.util.UnstableApi
+import com.biskyt.mytvplayer.testutil.TestApp
+import com.biskyt.mytvplayer.testutil.createUiComposeRule
+import com.biskyt.mytvplayer.ui.player.screenLine
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
+import org.junit.Assert.assertEquals
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDisplayManager
+
+@androidx.annotation.OptIn(UnstableApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = TestApp::class)
+class MatchFrameRateTest {
+    @get:Rule val compose = createUiComposeRule()
+
+    /** A player whose video track has [frameRate] (Format.NO_VALUE: not known), as a stream's would. */
+    private class VideoPlayer(var frameRate: Float) : SimpleBasePlayer(Looper.getMainLooper()) {
+        override fun getState(): State {
+            val format = Format.Builder().setSampleMimeType(MimeTypes.VIDEO_H264).setFrameRate(frameRate).build()
+            val group = Tracks.Group(TrackGroup(format), false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(true))
+            val item = MediaItemData.Builder("video").setTracks(Tracks(listOf(group))).build()
+            return State.Builder()
+                .setAvailableCommands(Player.Commands.Builder().addAll(Player.COMMAND_GET_TRACKS).build())
+                .setPlaylist(listOf(item))
+                .build()
+        }
+
+        override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> = Futures.immediateVoidFuture()
+
+        fun play(next: Float) {
+            frameRate = next
+            invalidateState()
+        }
+    }
+
+    private var at60 = 0
+    private val at50 = 1050
+    private val at24 = 1024
+    private val at50In4k = 2050
+
+    @Before
+    fun setUp() {
+        val display = displayManager().getDisplay(Display.DEFAULT_DISPLAY)
+        at60 = display.mode.modeId
+        fun mode(id: Int, width: Int, height: Int, rate: Float) =
+            ShadowDisplayManager.ModeBuilder.modeBuilder(id).setWidth(width).setHeight(height).setRefreshRate(rate).build()
+        val width = display.mode.physicalWidth
+        val height = display.mode.physicalHeight
+        ShadowDisplayManager.setSupportedModes(
+            Display.DEFAULT_DISPLAY,
+            mode(at60, width, height, 60f),
+            mode(at50, width, height, 50f),
+            mode(at24, width, height, 24f),
+            mode(at50In4k, width * 2, height * 2, 50f),
+        )
+    }
+
+    private fun displayManager() = RuntimeEnvironment.getApplication().getSystemService(android.hardware.display.DisplayManager::class.java)
+
+    private lateinit var activity: Activity
+
+    private val asked get() = activity.window.attributes.preferredDisplayModeId
+
+    private fun show(player: Player, on: Boolean): (Boolean) -> Unit {
+        var shown by mutableStateOf(true)
+        compose.setContent {
+            activity = LocalView.current.context as Activity
+            if (shown) MatchFrameRate(player) { on }
+        }
+        compose.waitForIdle()
+        return { shown = it }
+    }
+
+    @Test
+    fun `with the setting on, the screen follows the video's frame rate, and closing the player gives back its mode`() {
+        val player = VideoPlayer(25f)
+        val shown = show(player, on = true)
+        assertEquals(at50, asked)
+
+        // A channel whose rate is not known changes nothing: the screen does not go black at each zap.
+        compose.runOnUiThread { player.play(Format.NO_VALUE.toFloat()) }
+        compose.waitForIdle()
+        assertEquals(at50, asked)
+
+        compose.runOnUiThread { player.play(24f) }
+        compose.waitForIdle()
+        assertEquals(at24, asked)
+
+        shown(false)
+        compose.waitForIdle()
+        assertEquals(0, asked)
+    }
+
+    @Test
+    fun `with the setting off, the screen's mode does not change`() {
+        val player = VideoPlayer(25f)
+        val shown = show(player, on = false)
+        assertEquals(0, asked)
+        compose.runOnUiThread { player.play(24f) }
+        compose.waitForIdle()
+        assertEquals(0, asked)
+        shown(false)
+        compose.waitForIdle()
+        assertEquals(0, asked)
+    }
+
+    @Test
+    fun `Stream info shows the screen's mode and its rates at this size`() {
+        val display = displayManager().getDisplay(Display.DEFAULT_DISPLAY)
+        val size = "${display.mode.physicalWidth}×${display.mode.physicalHeight}"
+        assertEquals("Screen: $size at 60 Hz. Rates at this size: 24, 50, 60 Hz", screenLine(display.screenModes()))
+    }
+}
