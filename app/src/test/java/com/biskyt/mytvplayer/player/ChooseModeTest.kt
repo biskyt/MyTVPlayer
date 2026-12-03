@@ -16,7 +16,7 @@ class ChooseModeTest {
     private val at60 = mode(60f)
 
     private fun choose(frameRate: Float, current: ScreenMode = at60, from: List<ScreenMode> = modes) =
-        chooseMode(from, current, frameRate)?.let { id -> from.first { it.id == id }.refreshRate }
+        ScreenModes(current, from).choose(frameRate)?.let { id -> from.first { it.id == id }.refreshRate }
 
     @Test
     fun `an exact match is chosen first`() {
@@ -59,10 +59,10 @@ class ChooseModeTest {
     @Test
     fun `the resolution does not change`() {
         val current = mode(60f, width = 3840)
-        val id = chooseMode(modes, current, 25f)
+        val id = ScreenModes(current, modes).choose(25f)
         assertEquals(mode(25f, width = 3840).id, id)
         val only1080At25 = modes.filter { it.width == 3840 && it.refreshRate == 60f } + mode(25f)
-        assertNull(chooseMode(only1080At25, current, 25f))
+        assertNull(ScreenModes(current, only1080At25).choose(25f))
     }
 
     @Test

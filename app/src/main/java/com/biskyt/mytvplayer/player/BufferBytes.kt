@@ -1,10 +1,10 @@
 package com.biskyt.mytvplayer.player
 
-import android.app.ActivityManager
 import android.content.Context
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
+import com.biskyt.mytvplayer.SpareMemory
 
 /**
  * How many bytes the player can hold ahead (the owner, 2026-11-30): "I don't want MyTVPlayer to use more memory than
@@ -35,11 +35,8 @@ internal object BufferBytes {
     }
 
     /** The limit on this device now, at least [least], with [heapBytes] of the app's heap free. */
-    fun limit(context: Context, least: Int, heapBytes: Long = freeHeap()): Int {
-        val activities = context.getSystemService(ActivityManager::class.java) ?: return least
-        val memory = ActivityManager.MemoryInfo().also(activities::getMemoryInfo)
-        return limit(least, memory.availMem, heapBytes, memory.lowMemory)
+    fun limit(context: Context, least: Int, heapBytes: Long = SpareMemory.freeHeap()): Int {
+        val memory = SpareMemory.read(context, heapBytes) ?: return least
+        return limit(least, memory.deviceBytes, memory.heapBytes, memory.low)
     }
-
-    private fun freeHeap() = Runtime.getRuntime().run { maxMemory() - (totalMemory() - freeMemory()) }
 }

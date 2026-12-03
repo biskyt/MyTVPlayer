@@ -113,18 +113,9 @@ internal class M3uVod(private val db: AppDatabase, private val playlists: Playli
         seriesCats: Set<String>,
         onProgress: (Int) -> Unit
     ) {
-        val stamp = System.currentTimeMillis()
         val movies = db.movieRows(playlistId, onProgress)
         val series = db.seriesRows(playlistId) { onProgress(movies.count + it) }
-        val episodes = RowSync(
-            BATCH,
-            EpisodeEntity::episodeId,
-            { vod.episodesByIds(playlistId, it) },
-            { old, new -> old == new.copy(syncStamp = old.syncStamp) },
-            vod::insertEpisodes,
-            { vod.episodeIds(playlistId) },
-            { vod.deleteEpisodeIds(playlistId, it) }
-        )
+        val episodes = db.episodeRows(playlistId)
         // Ids come from names, like M3U channels', so favourites and progress survive providers rewriting addresses.
         val ids = HashSet<Long>()
         val shows = HashMap<Long, Int>() // series id to episodes so far
@@ -138,7 +129,9 @@ internal class M3uVod(private val db: AppDatabase, private val playlists: Playli
                     if (group !in movieCats) return@each
                     val clean = VodTitles.clean(e.name, series = false)
                     movies.add(
-                        MovieEntity(playlistId, id, clean.title, e.year ?: clean.year, group, e.logo, null, 0, "", position++, stamp, e.url)
+                        MovieEntity(
+                            playlistId, id, clean.title, e.year ?: clean.year, group, e.logo, null, 0, "", position++, streamUrl = e.url
+                        )
                     )
                     return@each
                 }
@@ -152,12 +145,12 @@ internal class M3uVod(private val db: AppDatabase, private val playlists: Playli
                 if (before == 0) {
                     val clean = VodTitles.clean(ep.show, series = true)
                     series.add(
-                        SeriesEntity(playlistId, seriesId, clean.title, e.year ?: clean.year, group, e.logo, null, 0, position++, stamp)
+                        SeriesEntity(playlistId, seriesId, clean.title, e.year ?: clean.year, group, e.logo, null, 0, position++)
                     )
                 }
                 shows[seriesId] = before + 1
                 val number = ep.episode ?: (before + 1) // unnumbered: in listed order
-                episodes.add(EpisodeEntity(playlistId, id, seriesId, ep.season, number, ep.title.orEmpty(), e.url, stamp))
+                episodes.add(EpisodeEntity(playlistId, id, seriesId, ep.season, number, ep.title.orEmpty(), e.url))
             }
         }
         movies.flush()
@@ -207,7 +200,6 @@ internal class M3uVod(private val db: AppDatabase, private val playlists: Playli
     companion object {
         /** What an M3U playlist says about a title beyond its name and picture: nothing. */
         val NO_DETAILS = VodDetails(null, null, null, null, null, null, null, null, null)
-        private const val BATCH = 2_000
 
         /**
          * How titles are filed into categories, given ids and named: a change to that (M3uCategories, the ids made in

@@ -1,7 +1,7 @@
 package com.biskyt.mytvplayer.data
 
-import android.app.ActivityManager
 import android.content.Context
+import com.biskyt.mytvplayer.SpareMemory
 
 /**
  * How many programmes a guide update writes to the database in one go. Larger batches write less to the TV's flash
@@ -38,11 +38,8 @@ internal object ProgrammeBatch {
     }
 
     /** The rows in a batch on this device now, with [heapBytes] of the app's heap free. */
-    fun rows(context: Context, heapBytes: Long = freeHeap()): Int {
-        val activities = context.getSystemService(ActivityManager::class.java) ?: return LEAST
-        val memory = ActivityManager.MemoryInfo().also(activities::getMemoryInfo)
-        return rows(memory.availMem, heapBytes, memory.lowMemory)
+    fun rows(context: Context, heapBytes: Long = SpareMemory.freeHeap()): Int {
+        val memory = SpareMemory.read(context, heapBytes) ?: return LEAST
+        return rows(memory.deviceBytes, memory.heapBytes, memory.low)
     }
-
-    private fun freeHeap() = Runtime.getRuntime().run { maxMemory() - (totalMemory() - freeMemory()) }
 }

@@ -1,6 +1,5 @@
 package com.biskyt.mytvplayer.data
 
-import com.biskyt.mytvplayer.BuildConfig
 import com.biskyt.mytvplayer.core.xtream.XtreamClient
 import com.biskyt.mytvplayer.core.xtream.XtreamList
 import java.io.File
@@ -11,15 +10,25 @@ import kotlinx.coroutines.withContext
 
 /**
  * Reads the long Xtream lists (live channels, films, series) of a refresh. Each list is downloaded to a file first.
- * When the files, the categories chosen and the app are the same as at the last refresh that wrote them, and the
+ * When the files, the categories chosen and the [FILING] are the same as at the last refresh that wrote them, and the
  * stored rows are all still there, a read would change nothing: it is not read. Reading a list makes several kilobytes of
  * objects for each item, which is slow on a TV, and most refreshes find nothing new.
+ *
+ * A list is saved whole to the cache before it is read, so the download and the reading no longer overlap. A changed
+ * list takes the time of both, one after the other. This is necessary: the checksum must include the whole list before
+ * the app can decide to read it.
  */
-class XtreamLists(private val categoryStore: CategoryStore, private val sums: ListSums, private val workDir: File) {
+class XtreamLists(
+    private val categoryStore: CategoryStore,
+    private val sums: ListSums,
+    private val workDir: File,
+    /** Makes [workDir], and deletes the old files that it holds (see PlaylistRepository). */
+    private val prepareWorkDir: () -> Unit,
+) {
     /**
      * Reads the items of [type] in the included categories from [list], with [read], and gives each to [onItem]. Returns
      * the key to [save] once the items are written, or null when nothing changed (nothing is read then). [storedRows]:
-     * the number of stored rows of [type] for the playlist.
+     * the number of stored rows of [type] for the playlist now.
      */
     @Suppress("LongParameterList") // the kinds of list differ only in these
     suspend fun <T> readIfChanged(
@@ -29,27 +38,22 @@ class XtreamLists(private val categoryStore: CategoryStore, private val sums: Li
         list: XtreamList,
         read: suspend (File, suspend (T) -> Unit) -> Int,
         categoryOf: (T) -> String,
-        storedRows: suspend () -> Int,
+        storedRows: Int,
         onItem: suspend (T) -> Unit
     ): Long? {
         val requests = categoryStore.requests(playlistId, type)
         val key = CRC32()
-        key.update("${BuildConfig.VERSION_CODE}|$type|${requests?.included.orEmpty().sorted()}".toByteArray())
+        key.update("$FILING|$type|${requests?.included.orEmpty().sorted()}".toByteArray())
         val files = mutableListOf<File>()
         try {
+            withContext(Dispatchers.IO) { prepareWorkDir() }
             for (category in requests?.categories.orEmpty()) {
-                val file = withContext(Dispatchers.IO) {
-                    workDir.mkdirs()
-                    // Lists left by a refresh that the system stopped part way.
-                    val old = System.currentTimeMillis() - LEFT_OVER_MS
-                    workDir.listFiles { f -> f.name.startsWith("list") && f.lastModified() < old }?.forEach { it.delete() }
-                    File.createTempFile("list", ".json", workDir)
-                }
+                val file = withContext(Dispatchers.IO) { File.createTempFile("list", ".json", workDir) }
                 files += file
                 val crc = client.download(list, category, file)
                 key.update("|$category:$crc".toByteArray())
             }
-            if (sums.matches(playlistId, type, key.value, storedRows())) return null
+            if (sums.matches(playlistId, type, key.value, storedRows)) return null
             // Items are checked in both cases: some panels ignore the category asked for and send everything.
             val included = requests?.included.orEmpty()
             files.forEach { file -> read(file) { item -> if (categoryOf(item) in included) onItem(item) } }
@@ -63,7 +67,12 @@ class XtreamLists(private val categoryStore: CategoryStore, private val sums: Li
     suspend fun save(playlistId: Long, type: String, key: Long, storedRows: Int) = sums.save(playlistId, type, key, storedRows)
 
     private companion object {
-        const val LEFT_OVER_MS = 60 * 60_000L
+        /**
+         * How a list is read and filed. Bump it when the reading of a list (XtreamClient), the rows made from its items
+         * or VodTitles.clean change: each playlist's lists are then read once more. The app's version is not in the key,
+         * so an update that changes none of these reads no list again. 1: the first.
+         */
+        const val FILING = 1
     }
 }
 

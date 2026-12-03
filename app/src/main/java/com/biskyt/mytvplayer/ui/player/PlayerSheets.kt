@@ -204,12 +204,13 @@ fun PlayerSheet(sheet: PlaybackViewModel.Sheet, vm: PlaybackViewModel) {
                         // The download speed is counted only while the panel is open.
                         // The panel's window is on the player's display.
                         val display = LocalView.current.display
-                        val lines by produceState(streamInfo(engine, vm.audioLabel, display), engine) {
+                        val screen = remember(display) { display?.let(::ScreenInfo) }
+                        val lines by produceState(streamInfo(engine, vm.audioLabel, screen), engine) {
                             engine.downloadRate.start()
                             try {
                                 while (true) {
                                     delay(INFO_REFRESH_MS)
-                                    value = streamInfo(engine, vm.audioLabel, display)
+                                    value = streamInfo(engine, vm.audioLabel, screen)
                                 }
                             } finally {
                                 engine.downloadRate.stop()

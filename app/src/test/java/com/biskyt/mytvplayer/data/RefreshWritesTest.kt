@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.biskyt.mytvplayer.data.db.AppDatabase
 import com.biskyt.mytvplayer.testutil.FakeProvider
 import com.biskyt.mytvplayer.testutil.PlainApp
+import java.util.Collections
 import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -36,9 +37,14 @@ class RefreshWritesTest {
     private lateinit var playlists: PlaylistRepository
     private lateinit var vod: VodRepository
 
+    /** The SQL of each statement run, from the start or from the last clear. */
+    private val statements = Collections.synchronizedList(mutableListOf<String>())
+
     @Before
     fun setUp() {
-        db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).allowMainThreadQueries().build()
+        db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).allowMainThreadQueries()
+            .setQueryCallback({ sql, _ -> statements += sql }, Runnable::run)
+            .build()
         val http = OkHttpClient()
         val settings = SettingsRepository(context)
         val epg = EpgRepository(db, http, context.cacheDir.resolve("test-epg"), scope)
@@ -86,6 +92,17 @@ class RefreshWritesTest {
 
         refresh(id)
         assertEquals(emptyMap<String, Long>(), written() - "playlist") // the time of the last refresh is saved
+    }
+
+    @Test
+    fun `a refresh with nothing new does not count the items of each category again`() = runBlocking {
+        val id = playlists.add("Home", provider.url, "me", "secret")
+        refresh(id)
+        assertTrue(statements.any { "SET channelCount" in it })
+
+        statements.clear()
+        refresh(id)
+        assertEquals(emptyList<String>(), statements.filter { "SET channelCount" in it })
     }
 
     @Test

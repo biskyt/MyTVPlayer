@@ -65,7 +65,7 @@ class PlaylistRepository(
     private val channels = db.channels()
 
     /** Reads an Xtream refresh's lists, only those that changed since the last refresh. */
-    val lists = XtreamLists(categoryStore, listSums, workDir)
+    val lists = XtreamLists(categoryStore, listSums, workDir, ::prepareWorkDir)
 
     fun observePlaylists(): Flow<List<PlaylistEntity>> = playlists.observeAll()
 
@@ -270,11 +270,12 @@ class PlaylistRepository(
     /**
      * Downloads the category list. Existing choices are kept; new categories are included when their detected
      * language group matches one the user already includes (or, the first time, the TV's own country/language).
+     * Returns true when it wrote a category (see CategoryStore.store).
      */
-    suspend fun refreshCategories(playlistId: Long) {
-        val p = playlists.get(playlistId) ?: return
+    suspend fun refreshCategories(playlistId: Long): Boolean {
+        val p = playlists.get(playlistId) ?: return false
         val remote = if (p.isM3u) withM3u(p.server, proxy = p.proxy) { m3uGroups(it) } else client(p).liveCategories()
-        categoryStore.store(playlistId, CAT_LIVE, remote, groupByName = p.isM3u)
+        return categoryStore.store(playlistId, CAT_LIVE, remote, groupByName = p.isM3u)
     }
 
     /**
@@ -292,8 +293,9 @@ class PlaylistRepository(
 
     private suspend fun syncXtream(p: PlaylistEntity, playlistId: Long, onProgress: (Int) -> Unit): Int {
         val client = client(p)
-        refreshCategories(playlistId)
+        val categoriesChanged = refreshCategories(playlistId)
         val out = ChannelWriter(playlistId, onProgress)
+        val stored = channels.count(playlistId)
         val key = lists.readIfChanged(
             playlistId,
             CAT_LIVE,
@@ -301,19 +303,19 @@ class PlaylistRepository(
             XtreamList.LIVE,
             client::liveStreams,
             XtreamLiveStream::categoryId,
-            { channels.count(playlistId) }
+            stored
         ) { s ->
             out.add(
                 ChannelEntity(
                     playlistId = playlistId, streamId = s.streamId, number = s.number, name = s.name, categoryId = s.categoryId,
                     logoUrl = s.logoUrl, providerEpgId = s.epgChannelId, archiveDays = s.archiveDays,
-                    hidden = out.hidden(s.streamId), sortOrder = out.sortOrder(s.streamId), syncStamp = out.stamp,
+                    hidden = out.hidden(s.streamId), sortOrder = out.sortOrder(s.streamId),
                     radio = s.radio
                 )
             )
         }
-        val count = out.finish(read = key != null)
-        key?.let { lists.save(playlistId, CAT_LIVE, it, channels.count(playlistId)) }
+        val count = out.finish(key != null, categoriesChanged, stored)
+        key?.let { lists.save(playlistId, CAT_LIVE, it, out.rows) }
         epg.ensureProviderSource(p, client.xmltvUrl())
         return count
     }
@@ -356,7 +358,7 @@ class PlaylistRepository(
                             playlistId = p.id, streamId = id, number = e.number ?: index, name = e.name, categoryId = group,
                             logoUrl = e.logo, providerEpgId = e.tvgId?.substringBefore('@'),
                             archiveDays = if (catchup == null) 0 else M3uCatchup.daysFor(e.catchupDays),
-                            hidden = out.hidden(id), sortOrder = out.sortOrder(id), syncStamp = out.stamp,
+                            hidden = out.hidden(id), sortOrder = out.sortOrder(id),
                             streamUrl = e.url, userAgent = e.userAgent, referrer = e.referrer,
                             catchupType = catchup, catchupSource = e.catchupSource, radio = e.radio
                         )
@@ -364,7 +366,7 @@ class PlaylistRepository(
                 }
             }
             categoryStore.store(p.id, CAT_LIVE, groups.map(M3uCategories::category), groupByName = true)
-            val count = out.finish(read = true)
+            val count = out.finish(read = true, categoriesChanged = true)
             guides.firstOrNull()?.let { epg.ensureProviderSource(p, it) }
             count
         }
@@ -376,16 +378,7 @@ class PlaylistRepository(
     private inner class ChannelWriter(private val playlistId: Long, onProgress: (Int) -> Unit) {
         val stamp = System.currentTimeMillis()
         private var prefs: Map<Long, ChannelPrefs>? = null
-        private val batch = RowSync(
-            BATCH,
-            ChannelEntity::streamId,
-            { channels.byIds(playlistId, it) },
-            { old, new -> old == new.copy(syncStamp = old.syncStamp) },
-            channels::upsert,
-            { channels.ids(playlistId) },
-            { channels.deleteIds(playlistId, it) },
-            onProgress
-        )
+        private val batch = db.channelRows(playlistId, onProgress)
 
         private suspend fun prefs() = prefs ?: channels.prefs(playlistId).associateBy { it.streamId }.also { prefs = it }
 
@@ -395,15 +388,23 @@ class PlaylistRepository(
 
         suspend fun add(ch: ChannelEntity) = batch.add(ch)
 
-        /** After the channels were [read] (or not: none changed), the number of channels. */
-        suspend fun finish(read: Boolean): Int {
+        /** The channels stored once [finish] deleted those not listed. */
+        val rows get() = batch.rows
+
+        /**
+         * After the channels were [read], or not (none changed: [stored] channels are there). Returns the number of
+         * channels. The category counts can change only when channels were read or [categoriesChanged].
+         */
+        suspend fun finish(read: Boolean, categoriesChanged: Boolean, stored: Int = 0): Int {
             batch.flush()
-            db.withTransaction {
-                if (read) batch.deleteStale()
-                categories.refreshCounts(playlistId, CAT_LIVE)
+            if (read || categoriesChanged) {
+                db.withTransaction {
+                    if (read) batch.deleteStale()
+                    categories.refreshCounts(playlistId, CAT_LIVE)
+                }
             }
             playlists.setLastSync(playlistId, stamp)
-            return if (read) batch.count else channels.count(playlistId)
+            return if (read) batch.count else stored
         }
     }
 
@@ -414,10 +415,8 @@ class PlaylistRepository(
      */
     suspend fun <T> withM3u(url: String, reuse: Boolean = false, proxy: ProxySettings? = null, block: suspend (File) -> T): T =
         withContext(Dispatchers.IO) {
-            workDir.mkdirs()
+            prepareWorkDir()
             val now = System.currentTimeMillis()
-            // Old copies are only deleted well after they stop being reused, so a slow reader never loses its file.
-            workDir.listFiles()?.forEach { if (now - it.lastModified() > KEEP_DOWNLOAD_MS) it.delete() }
             val cached = File(workDir, "playlist-${stableId(url)}.m3u")
             if (!reuse || !cached.exists() || now - cached.lastModified() > REUSE_DOWNLOAD_MS) {
                 val temp = File.createTempFile("download", ".tmp", workDir)
@@ -431,6 +430,17 @@ class PlaylistRepository(
             }
             block(cached)
         }
+
+    /**
+     * Makes [workDir], and deletes its files older than [KEEP_DOWNLOAD_MS]: M3U copies, and Xtream lists left by a refresh
+     * that the system stopped part way. Old copies are only deleted well after they stop being reused, so a slow reader
+     * never loses its file.
+     */
+    private fun prepareWorkDir() {
+        workDir.mkdirs()
+        val old = System.currentTimeMillis() - KEEP_DOWNLOAD_MS
+        workDir.listFiles()?.forEach { if (it.lastModified() < old) it.delete() }
+    }
 
     /** Runs [block] on a successful download's body; failures become readable XtreamExceptions. */
     private fun <T> fetch(url: String, proxy: ProxySettings?, block: (ResponseBody) -> T): T {
@@ -499,8 +509,6 @@ class PlaylistRepository(
 
         private const val REUSE_DOWNLOAD_MS = 10 * 60_000L
         private const val KEEP_DOWNLOAD_MS = 60 * 60_000L
-
-        private const val BATCH = 500
     }
 }
 

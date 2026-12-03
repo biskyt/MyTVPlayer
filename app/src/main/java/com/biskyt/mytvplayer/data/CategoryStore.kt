@@ -63,8 +63,10 @@ class CategoryStore(
      * Movie and series categories are often named without a language ("Action", "Netflix Movies"); those are taken to
      * be in the provider's main language and included too. A movie or series list the user unticked entirely is off:
      * new categories in it stay unticked too.
+     *
+     * Returns true when it wrote a category: one was new, changed or deleted.
      */
-    suspend fun store(playlistId: Long, type: String, remote: List<XtreamCategory>, groupByName: Boolean = false) {
+    suspend fun store(playlistId: Long, type: String, remote: List<XtreamCategory>, groupByName: Boolean = false): Boolean {
         val vod = type != CAT_LIVE
         val existing = categories.all(playlistId, type).associateBy { it.categoryId }
         val switchedOff = vod && existing.isNotEmpty() && existing.values.none { it.included }
@@ -96,11 +98,12 @@ class CategoryStore(
         val gone = if (remote.isEmpty()) emptyList() else existing.keys.filter { it !in remoteIds }
         // Only the new or changed ones are written: writes are slow on a TV, and each makes the open lists read again.
         val changed = items.filter { it != existing[it.categoryId] }
-        if (changed.isEmpty() && gone.isEmpty()) return
+        if (changed.isEmpty() && gone.isEmpty()) return false
         db.withTransaction {
             categories.upsert(changed)
             gone.chunked(MAX_SQL_ARGS).forEach { categories.delete(playlistId, type, it) }
         }
+        return true
     }
 
     /**

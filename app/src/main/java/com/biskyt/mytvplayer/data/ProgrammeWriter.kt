@@ -18,7 +18,7 @@ internal class ProgrammeWriter(
     private val db: AppDatabase,
     private val batchSize: Int,
     /** Whether the guide has programmes stored already: if not, none can be stored as it is (see [write]). */
-    private val stored: Boolean = true
+    private val stored: Boolean
 ) {
     private val epg = db.epg()
 
@@ -97,8 +97,8 @@ internal class ProgrammeWriter(
 
     private fun SupportSQLiteStatement.bindOrNull(i: Int, v: Int?) = if (v == null) bindNull(i) else bindLong(i, v.toLong())
 
-    private companion object {
-        /** `IS` compares nulls as equal values. */
+    internal companion object {
+        /** `IS` compares nulls as equal values. It names every column apart from the stamp (ProgrammeWriterTest checks). */
         const val RESTAMP = """UPDATE programme SET stamp = ? WHERE sourceId = ? AND xmlId = ? AND startMs = ? AND stopMs = ?
             AND title = ? AND subtitle IS ? AND description IS ? AND kind = ? AND season IS ? AND episode IS ?"""
 
@@ -106,7 +106,7 @@ internal class ProgrammeWriter(
          * Batches read but not yet written, at most: the reading waits for the database beyond this. With the one being
          * written and the one being filled, three batches at most (see ProgrammeBatch).
          */
-        const val WRITES_AHEAD = 1
+        private const val WRITES_AHEAD = 1
     }
 }
 

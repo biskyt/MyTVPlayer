@@ -17,7 +17,7 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import com.biskyt.mytvplayer.testutil.TestApp
 import com.biskyt.mytvplayer.testutil.createUiComposeRule
-import com.biskyt.mytvplayer.ui.player.screenLine
+import com.biskyt.mytvplayer.ui.player.ScreenInfo
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import org.junit.Assert.assertEquals
@@ -131,6 +131,6 @@ class MatchFrameRateTest {
     fun `Stream info shows the screen's mode and its rates at this size`() {
         val display = displayManager().getDisplay(Display.DEFAULT_DISPLAY)
         val size = "${display.mode.physicalWidth}×${display.mode.physicalHeight}"
-        assertEquals("Screen: $size at 60 Hz. Rates at this size: 24, 50, 60 Hz", screenLine(display.screenModes()))
+        assertEquals("Screen: $size at 60 Hz. Rates at this size: 24, 50, 60 Hz", ScreenInfo(display).line())
     }
 }

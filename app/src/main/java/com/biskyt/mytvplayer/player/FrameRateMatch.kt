@@ -1,10 +1,8 @@
 package com.biskyt.mytvplayer.player
 
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
 import android.view.Display
 import android.view.Window
+import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
@@ -29,24 +27,27 @@ data class ScreenMode(val id: Int, val width: Int, val height: Int, val refreshR
 
 /** The display's mode now, and every mode that it offers. */
 data class ScreenModes(val current: ScreenMode, val supported: List<ScreenMode>) {
+    /** The modes that the display offers at the current size. */
+    private val atThisSize get() = supported.filter { it.sameSize(current) }
+
     /** The refresh rates that the display offers at the current size, from the lowest. */
     val ratesAtThisSize: List<Float>
-        get() = supported.filter { it.sameSize(current) }.map { it.refreshRate }.distinct().sorted()
-}
+        get() = atThisSize.map { it.refreshRate }.distinct().sorted()
 
-/**
- * The mode to ask for, to play a video of [frameRate] frames a second; null when no change is necessary or no mode
- * fits. Only modes of the same size as [current] are chosen. A mode fits when its rate is the frame rate (an exact
- * match) or a whole multiple of it, with the lowest multiple first. The two rates must agree to [TOLERANCE_HZ] for each
- * frame, so 23.976 and 24, 29.97 and 30, and 59.94 and 60 stay apart. When [current] fits already, it is kept.
- */
-fun chooseMode(modes: List<ScreenMode>, current: ScreenMode, frameRate: Float): Int? {
-    if (!frameRate.isFinite() || frameRate <= 0f) return null
-    if (multiple(current.refreshRate, frameRate) != null) return null
-    return modes.filter { it.sameSize(current) }
-        .mapNotNull { mode -> multiple(mode.refreshRate, frameRate)?.let { mode to it } }
-        .minByOrNull { (_, times) -> times }
-        ?.first?.id
+    /**
+     * The mode to ask for, to play a video of [frameRate] frames a second; null when no change is necessary or no mode
+     * fits. Only modes of the same size as [current] are chosen. A mode fits when its rate is the frame rate (an exact
+     * match) or a whole multiple of it, with the lowest multiple first. The two rates must agree to [TOLERANCE_HZ] for
+     * each frame, so 23.976 and 24, 29.97 and 30, and 59.94 and 60 stay apart. When [current] fits already, it is kept.
+     */
+    fun choose(frameRate: Float): Int? {
+        if (!frameRate.isFinite() || frameRate <= 0f) return null
+        if (multiple(current.refreshRate, frameRate) != null) return null
+        return atThisSize
+            .mapNotNull { mode -> multiple(mode.refreshRate, frameRate)?.let { mode to it } }
+            .minByOrNull { (_, times) -> times }
+            ?.first?.id
+    }
 }
 
 /** The whole number of times that [frameRate] goes into [refreshRate], or null when it does not go a whole number of times. */
@@ -55,7 +56,7 @@ private fun multiple(refreshRate: Float, frameRate: Float): Int? {
     return times.takeIf { it >= 1 && abs(refreshRate / it - frameRate) <= TOLERANCE_HZ }
 }
 
-private fun ScreenMode.sameSize(other: ScreenMode) = width == other.width && height == other.height
+internal fun ScreenMode.sameSize(other: ScreenMode) = width == other.width && height == other.height
 
 /** The tolerance for each frame: 0.01 Hz keeps 23.976 apart from 24, and accepts 23.976025 for 23.976. */
 private const val TOLERANCE_HZ = 0.01f
@@ -63,7 +64,10 @@ private const val TOLERANCE_HZ = 0.01f
 private fun Display.Mode.toScreenMode() = ScreenMode(modeId, physicalWidth, physicalHeight, refreshRate)
 
 /** The display's modes, for frame-rate matching and for Stream info. */
-fun Display.screenModes() = ScreenModes(mode.toScreenMode(), supportedModes.map { it.toScreenMode() })
+fun Display.screenModes() = ScreenModes(currentScreenMode(), supportedModes.map { it.toScreenMode() })
+
+/** The display's mode now. */
+fun Display.currentScreenMode() = mode.toScreenMode()
 
 /**
  * The frame rate of the chosen video track; null when it is not known (Format.NO_VALUE, which is usual on live TS), or
@@ -86,8 +90,7 @@ class FrameRateMatch(private val window: Window, private val display: Display) {
     /** Asks for the mode that fits [frameRate]. With no mode that fits, or a rate not known, nothing changes. */
     fun match(frameRate: Float?) {
         frameRate ?: return
-        val modes = display.screenModes()
-        val id = chooseMode(modes.supported, modes.current, frameRate) ?: return
+        val id = display.screenModes().choose(frameRate) ?: return
         val attributes = window.attributes
         if (attributes.preferredDisplayModeId == id) return
         if (before == null) before = attributes.preferredDisplayModeId
@@ -111,10 +114,9 @@ class FrameRateMatch(private val window: Window, private val display: Display) {
 @Composable
 fun MatchFrameRate(player: Player?, on: () -> Boolean) {
     if (!on()) return
-    val view = LocalView.current
-    val match = remember(view) {
-        val window = view.context.activity()?.window
-        val display = view.display
+    val window = LocalActivity.current?.window
+    val display = LocalView.current.display
+    val match = remember(window, display) {
         if (window != null && display != null) FrameRateMatch(window, display) else null
     } ?: return
     DisposableEffect(match) { onDispose { match.restore() } }
@@ -128,10 +130,4 @@ fun MatchFrameRate(player: Player?, on: () -> Boolean) {
         }
         onDispose { player?.removeListener(listener) }
     }
-}
-
-private tailrec fun Context.activity(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.activity()
-    else -> null
 }

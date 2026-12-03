@@ -365,7 +365,7 @@ class VodRepository(
                             movies.set(it)
                             onProgress(it + series.get())
                         }
-                    ) { m, stamp -> movieEntity(p.id, m, stamp) }
+                    ) { movieEntity(p.id, it) }
                 }
             }
             launch(Dispatchers.IO) {
@@ -384,25 +384,25 @@ class VodRepository(
                             series.set(it)
                             onProgress(movies.get() + it)
                         }
-                    ) { s, stamp -> seriesEntity(p.id, s, stamp) }
+                    ) { seriesEntity(p.id, it) }
                 }
             }
         }
         failure.get()?.let { throw it }
     }
 
-    private fun movieEntity(playlistId: Long, m: XtreamMovie, stamp: Long): MovieEntity {
+    private fun movieEntity(playlistId: Long, m: XtreamMovie): MovieEntity {
         val clean = VodTitles.clean(m.name, series = false)
         return MovieEntity(
-            playlistId, m.streamId, clean.title, clean.year, m.categoryId, m.posterUrl, m.rating, m.added, m.extension, m.number, stamp
+            playlistId, m.streamId, clean.title, clean.year, m.categoryId, m.posterUrl, m.rating, m.added, m.extension, m.number
         )
     }
 
-    private fun seriesEntity(playlistId: Long, s: XtreamSeries, stamp: Long): SeriesEntity {
+    private fun seriesEntity(playlistId: Long, s: XtreamSeries): SeriesEntity {
         val clean = VodTitles.clean(s.name, series = true)
         return SeriesEntity(
             playlistId, s.seriesId, clean.title, s.year ?: clean.year, s.categoryId, s.coverUrl, s.rating, s.lastModified,
-            s.number, stamp
+            s.number
         )
     }
 
@@ -428,23 +428,24 @@ class VodRepository(
         storedRows: suspend () -> Int,
         rows: (onProgress: (Int) -> Unit) -> RowSync<E>,
         onProgress: (Int) -> Unit,
-        toEntity: (T, stamp: Long) -> E
+        toEntity: (T) -> E
     ): Int {
         // Live-only accounts have no movie or series section (the request fails or returns nothing): nothing to do.
         val remote = runCatching { fetchCategories() }.getOrDefault(emptyList())
         if (remote.isEmpty()) return 0
-        categoryStore.store(playlistId, type, remote)
-        val stamp = System.currentTimeMillis()
-        // Large batches: an open grid reloads after each one that changes something.
+        val categoriesChanged = categoryStore.store(playlistId, type, remote)
         val batch = rows(onProgress)
         val lists = playlists.lists
-        val key = lists.readIfChanged(playlistId, type, client, list, read, categoryOf, storedRows) { batch.add(toEntity(it, stamp)) }
+        val key = lists.readIfChanged(playlistId, type, client, list, read, categoryOf, storedRows()) { batch.add(toEntity(it)) }
         batch.flush()
-        db.withTransaction {
-            if (key != null) batch.deleteStale()
-            categories.refreshCounts(playlistId, type)
+        // The counts can change only when the list was read or a category was written.
+        if (key != null || categoriesChanged) {
+            db.withTransaction {
+                if (key != null) batch.deleteStale()
+                categories.refreshCounts(playlistId, type)
+            }
         }
-        key?.let { lists.save(playlistId, type, it, storedRows()) }
+        key?.let { lists.save(playlistId, type, it, batch.rows) }
         return batch.count
     }
 
@@ -453,33 +454,6 @@ class VodRepository(
         const val FIND_LIMIT = 500
     }
 }
-
-/** Batches of 2,000: an open grid reloads after each one that changes something. */
-private const val VOD_BATCH = 2_000
-
-/** Writes a refresh's movies of [playlistId], only those new or changed (see RowSync). */
-internal fun AppDatabase.movieRows(playlistId: Long, onProgress: (Int) -> Unit): RowSync<MovieEntity> = RowSync(
-    VOD_BATCH,
-    MovieEntity::streamId,
-    { vod().moviesByIds(playlistId, it) },
-    { old, new -> old == new.copy(syncStamp = old.syncStamp) },
-    vod()::insertMovies,
-    { vod().movieIds(playlistId) },
-    { vod().deleteMovieIds(playlistId, it) },
-    onProgress
-)
-
-/** Writes a refresh's series of [playlistId], only those new or changed (see RowSync). */
-internal fun AppDatabase.seriesRows(playlistId: Long, onProgress: (Int) -> Unit): RowSync<SeriesEntity> = RowSync(
-    VOD_BATCH,
-    SeriesEntity::seriesId,
-    { vod().seriesByIds(playlistId, it) },
-    { old, new -> old == new.copy(syncStamp = old.syncStamp) },
-    vod()::insertSeries,
-    { vod().seriesIds(playlistId) },
-    { vod().deleteSeriesIds(playlistId, it) },
-    onProgress
-)
 
 /** An episode's running time, if the provider gives it. */
 private val EpisodeInfo.runningMs: Long? get() = durationSec?.takeIf { it > 0 }?.times(1_000L)
