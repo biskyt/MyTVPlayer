@@ -75,8 +75,8 @@ fun MacrobenchmarkScope.openGuide() {
 }
 
 /**
- * The main journeys on a TV, for the baseline profile: Home, Live TV, a channel playing, the list, the TV guide
- * grid, then Settings. The app has the test playlist ([setUpPlaylist]).
+ * The main journeys on a TV, for the baseline profile: Home, Live TV, a channel playing, the list, then the TV
+ * guide grid. The app has the test playlist ([setUpPlaylist]).
  */
 fun MacrobenchmarkScope.mainJourneys() {
     val screen = AppScreen()
@@ -105,12 +105,6 @@ fun MacrobenchmarkScope.mainJourneys() {
     screen.waitForProgrammes()
     scrollGuide()
 
-    // Settings, and one of its pages.
-    screen.click("Settings")
-    screen.click("Playback")
-    screen.waitFor("Skip back")
-    device.pressBack()
-    screen.waitFor("Playback")
     screen.click(HOME_TAB)
     device.waitForIdle()
 }
