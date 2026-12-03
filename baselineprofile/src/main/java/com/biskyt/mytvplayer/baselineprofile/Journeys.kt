@@ -86,6 +86,8 @@ fun MacrobenchmarkScope.mainJourneys() {
     // Live TV, then OK on the first channel of All channels, before the remote scrolls anything. Back stops playback.
     screen.click(LIVE_TAB)
     screen.click("All channels")
+    // After a cold start the list can take a while to fill.
+    screen.waitFor(TestPlaylist.channelName(1), LOAD_MS)
     screen.click(TestPlaylist.channelName(1))
     SystemClock.sleep(PLAY_MS)
     // The first Back can close the player's controls or its message; a second one leaves the player.
