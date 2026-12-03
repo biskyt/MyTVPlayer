@@ -27,7 +27,8 @@ private const val PLAY_MS = 5_000L
 fun MacrobenchmarkScope.setUpPlaylist() {
     startActivityAndWait()
     val screen = AppScreen()
-    val shown = screen.firstShown(ADD_PROVIDER, LIVE_TAB) ?: throw AssertionError("Neither Welcome nor Home showed")
+    val shown = screen.firstShown(ADD_PROVIDER, LIVE_TAB)
+        ?: throw AssertionError("Neither Welcome nor Home showed. On screen: ${screen.onScreen()}")
     if (shown == ADD_PROVIDER) {
         screen.click(ADD_PROVIDER)
         screen.click("M3U playlist URL")

@@ -30,9 +30,18 @@ class AppScreen {
     private fun roots(): List<AccessibilityNodeInfo> =
         automation.windows.mapNotNull { it.root }.ifEmpty { listOfNotNull(automation.rootInActiveWindow) }
 
-    /** The items that show [text] (in their words or their description, any case), the closest match first. */
-    private fun matches(text: String): List<AccessibilityNodeInfo> = roots().flatMap { it.findAccessibilityNodeInfosByText(text) }
-        .sortedByDescending { it.text?.toString().equals(text, ignoreCase = true) }
+    /**
+     * The items that show [text] (in their words or their description, any case), the closest match first. It walks
+     * the whole tree: Compose does not answer findAccessibilityNodeInfosByText, so that search finds nothing.
+     */
+    private fun matches(text: String): List<AccessibilityNodeInfo> = buildList {
+        fun walk(n: AccessibilityNodeInfo) {
+            val shown = (n.text ?: n.contentDescription)?.toString()
+            if (shown != null && shown.contains(text, ignoreCase = true)) add(n)
+            for (i in 0 until n.childCount) n.getChild(i)?.let(::walk)
+        }
+        roots().forEach(::walk)
+    }.sortedByDescending { (it.text ?: it.contentDescription)?.toString().equals(text, ignoreCase = true) }
 
     fun has(text: String) = matches(text).isNotEmpty()
 
@@ -95,6 +104,9 @@ class AppScreen {
     }
 
     /** The words on screen, for a failure's message. */
+    /** The words on screen, for an error message. */
+    fun onScreen(): String = words()
+
     private fun words(): String = buildList {
         fun walk(n: AccessibilityNodeInfo) {
             (n.text ?: n.contentDescription)?.let { add(it.toString()) }
