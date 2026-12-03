@@ -12,7 +12,9 @@ val guideIntent: Intent get() = Intent("$PACKAGE.action.TV_GUIDE").setPackage(PA
 private const val HOME_TAB = "Home"
 private const val LIVE_TAB = "Live TV"
 private const val ADD_PROVIDER = "Add my TV provider"
-private const val PROGRAMME = "Programme"
+
+/** The start of each test programme's title ("Programme 3 on 12"). The space keeps "Loading programmes" out. */
+private const val PROGRAMME = "Programme "
 
 /** How long the playlist, then its TV guide, can take to load on a slow emulator. */
 private const val LOAD_MS = 90_000L
@@ -28,6 +30,8 @@ private const val BACK_MS = 5_000L
  * channels are listed. A benchmark's set-up calls it once: Gradle installs the app again for each run, with no data.
  */
 fun MacrobenchmarkScope.setUpPlaylist() {
+    // Read first, so that the server runs also when the app has the playlist already.
+    val playlist = TestPlaylist.url
     startActivityAndWait()
     val screen = AppScreen()
     val shown = screen.firstShown(ADD_PROVIDER, LIVE_TAB)
@@ -40,7 +44,7 @@ fun MacrobenchmarkScope.setUpPlaylist() {
         screen.waitFor("https://example.com/playlist.m3u")
         // The address box opens for typing when clicked (its hint is its text until then).
         screen.click("https://example.com/playlist.m3u")
-        screen.type(TestPlaylist.url)
+        screen.type(playlist)
         screen.click("Continue")
         // Downloaded and its groups read: its categories are offered.
         screen.waitFor(TestPlaylist.FIRST_GROUP, LOAD_MS)
@@ -51,7 +55,9 @@ fun MacrobenchmarkScope.setUpPlaylist() {
 }
 
 /** Waits for the TV guide's programmes, if the guide has loaded (the journey goes on without them). */
-private fun AppScreen.waitForProgrammes() = firstShown(PROGRAMME, timeoutMs = LOAD_MS) != null
+private fun AppScreen.waitForProgrammes() {
+    firstShown(PROGRAMME, timeoutMs = LOAD_MS)
+}
 
 /** Scrolls the TV guide grid down, along the times, and back. */
 fun MacrobenchmarkScope.scrollGuide() {

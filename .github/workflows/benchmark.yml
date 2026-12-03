@@ -1,4 +1,4 @@
-name: Benchmark spike
+name: Benchmarks
 
 # Makes the app's baseline profile on an emulator and measures what it gives: cold start-up and the TV guide's frames,
 # without and with the profile. It also measures channel changes on public channels (ChannelChangeTimes). Emulator
@@ -7,13 +7,11 @@ name: Benchmark spike
 # The benchmarks run on Android TV 14 and on Android TV 7.1 (as Fire OS 6 on the Fire TV Stick 4K, the slowest
 # device). A profile can only be made on Android 13 or later without root, so the Android 7.1 run uses the profile made
 # on Android TV 14.
+#
+# Started by hand only (about 40 runner minutes): to make the profile again after a big change to the app, or to measure
+# a change. Copy the baseline-profile artifact to app/src/release/generated/baselineProfiles/ and commit it.
 
 on:
-  pull_request:
-    paths:
-      - ".github/workflows/benchmark-spike.yml"
-      - "baselineprofile/**"
-      - "app/src/androidTest/java/com/biskyt/mytvplayer/ChannelChangeTimes.kt"
   workflow_dispatch:
 
 concurrency:
@@ -50,7 +48,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      # Built before the emulator starts, so the two don't compete for the runner.
+      # Built before the emulator starts, so the two do not compete for the runner.
       - name: Build the app and the generator
         run: ./gradlew -PemulatorAbi=$ABI :app:assembleNonMinifiedRelease :baselineprofile:assembleNonMinifiedRelease
 
@@ -59,9 +57,6 @@ jobs:
 
       - name: Make the baseline profile
         run: ./gradlew -PemulatorAbi=$ABI :app:generateReleaseBaselineProfile
-
-      - name: Show the profile's size
-        run: wc -l app/src/release/generated/baselineProfiles/*.txt
 
       - uses: actions/upload-artifact@v6
         with:
@@ -134,7 +129,6 @@ jobs:
           "$adb" root
           "$adb" wait-for-device
           "$adb" shell chmod 755 /sys/kernel/debug
-          "$adb" shell ls -l /sys/kernel/debug/tracing/trace_marker
 
       - name: Run the start-up and TV guide benchmarks
         run: >
@@ -143,12 +137,10 @@ jobs:
 
       - name: Measure channel changes
         if: ${{ !cancelled() }}
-        run: |
-          "$ANDROID_HOME/platform-tools/adb" logcat -c
-          ./gradlew -PemulatorAbi=$ABI :app:connectedDebugAndroidTest \
-            -Pandroid.testInstrumentationRunnerArguments.class=com.biskyt.mytvplayer.ChannelChangeTimes \
-            -Pandroid.testInstrumentationRunnerArguments.channelChange=true
-          "$ANDROID_HOME/platform-tools/adb" logcat -d -s ChannelChange:I | tee channel-change.log
+        run: >
+          ./gradlew -PemulatorAbi=$ABI :app:connectedDebugAndroidTest
+          -Pandroid.testInstrumentationRunnerArguments.class=com.biskyt.mytvplayer.ChannelChangeTimes
+          -Pandroid.testInstrumentationRunnerArguments.channelChange=true
 
       - name: Summary
         if: ${{ !cancelled() }}
@@ -161,7 +153,7 @@ jobs:
             find baselineprofile/build/outputs/connected_android_test_additional_output -name '*benchmarkData.json' \
               -exec jq -r '.benchmarks[] | "- \(.name): " + (
                 [(.metrics // {} | to_entries[] | "\(.key) \(.value.median)"),
-                 (.sampledMetrics // {} | to_entries[] | "\(.key) P50 \(.value.P50) P90 \(.value.P90)")] | join(", "))' {} \;
+                 (.sampledMetrics // {} | to_entries[] | "\(.key) P50 \(.value.P50) P90 \(.value.P90)")] | join(", "))' {} \; 2>/dev/null || true
             echo
             echo '```'
             grep -h -v '^$' app/build/outputs/connected_android_test_additional_output/*/connected/*/channel-change-times-*.tsv || true
@@ -175,7 +167,6 @@ jobs:
           path: |
             baselineprofile/build/outputs/connected_android_test_additional_output/
             app/build/outputs/connected_android_test_additional_output/
-            channel-change.log
 
       - uses: actions/upload-artifact@v6
         if: failure()

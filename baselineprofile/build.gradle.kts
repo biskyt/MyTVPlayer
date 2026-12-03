@@ -1,6 +1,6 @@
 // Makes the app's baseline profile (the code that Android compiles ahead of time, so the app starts and scrolls faster)
 // and measures what it gives: start-up time and the TV guide's frames. It runs on a device or an emulator only, see
-// .github/workflows/benchmark-spike.yml.
+// .github/workflows/benchmark.yml.
 plugins {
     alias(libs.plugins.android.test)
     alias(libs.plugins.kotlin.android)

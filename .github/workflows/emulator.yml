@@ -19,6 +19,8 @@ on:
       - ".github/workflows/release.yml"
       - ".github/workflows/release-notes.yml"
       - ".github/workflows/play-upload.yml"
+      - ".github/workflows/benchmark.yml"
+      - "baselineprofile/**"
       - ".github/actions/**"
       - ".github/scripts/release-notes.sh"
       - ".github/scripts/play-notes.py"

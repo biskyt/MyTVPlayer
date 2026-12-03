@@ -53,20 +53,23 @@ class AppScreen {
     private fun matches(text: String): List<AccessibilityNodeInfo> = items().filter { it.shown?.contains(text, ignoreCase = true) == true }
         .sortedByDescending { it.shown.equals(text, ignoreCase = true) }
 
-    fun has(text: String) = matches(text).isNotEmpty()
+    private fun has(text: String) = matches(text).isNotEmpty()
 
-    /** The first of [texts] that shows within [timeoutMs], or null. */
-    fun firstShown(vararg texts: String, timeoutMs: Long = WAIT_MS): String? {
+    /** Tries [attempt] until it gives a result or [timeoutMs] passes; null if it never did. */
+    private fun <T : Any> poll(timeoutMs: Long, attempt: () -> T?): T? {
         val end = SystemClock.uptimeMillis() + timeoutMs
         while (SystemClock.uptimeMillis() < end) {
-            texts.firstOrNull(::has)?.let { return it }
+            attempt()?.let { return it }
             SystemClock.sleep(POLL_MS)
         }
         return null
     }
 
+    /** The first of [texts] that shows within [timeoutMs], or null. */
+    fun firstShown(vararg texts: String, timeoutMs: Long = WAIT_MS): String? = poll(timeoutMs) { texts.firstOrNull(::has) }
+
     fun waitFor(text: String, timeoutMs: Long = WAIT_MS) {
-        if (firstShown(text, timeoutMs = timeoutMs) == null) throw AssertionError("Not shown: \"$text\". On screen: ${words()}")
+        if (firstShown(text, timeoutMs = timeoutMs) == null) throw AssertionError("Not shown: \"$text\". On screen: ${onScreen()}")
     }
 
     /** Clicks the item that shows [text]: the item itself, or the nearest item around it that can be clicked. */
@@ -76,13 +79,8 @@ class AppScreen {
     fun focus(text: String, timeoutMs: Long = WAIT_MS) = act(text, AccessibilityNodeInfo.ACTION_FOCUS, timeoutMs)
 
     private fun act(text: String, action: Int, timeoutMs: Long) {
-        val end = SystemClock.uptimeMillis() + timeoutMs
-        while (SystemClock.uptimeMillis() < end) {
-            val target = matches(text).firstNotNullOfOrNull { it.selfOrAncestor(action) }
-            if (target != null && target.performAction(action)) return
-            SystemClock.sleep(POLL_MS)
-        }
-        throw AssertionError("No item for \"$text\" took action $action. On screen: ${words()}")
+        poll(timeoutMs) { matches(text).firstNotNullOfOrNull { it.selfOrAncestor(action) }?.takeIf { it.performAction(action) } }
+            ?: throw AssertionError("No item for \"$text\" took action $action. On screen: ${onScreen()}")
     }
 
     private fun AccessibilityNodeInfo.selfOrAncestor(action: Int): AccessibilityNodeInfo? {
@@ -97,20 +95,13 @@ class AppScreen {
 
     /** Types [value] into the text box that is open for typing. */
     fun type(value: String, timeoutMs: Long = WAIT_MS) {
-        val end = SystemClock.uptimeMillis() + timeoutMs
         val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value) }
-        while (SystemClock.uptimeMillis() < end) {
-            val box = items().firstOrNull { it.isEditable }
-            if (box != null && box.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) return
-            SystemClock.sleep(POLL_MS)
-        }
-        throw AssertionError("No text box to type in. On screen: ${words()}")
+        poll(timeoutMs) { items().firstOrNull { it.isEditable }?.takeIf { it.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args) } }
+            ?: throw AssertionError("No text box to type in. On screen: ${onScreen()}")
     }
 
     /** The words on screen, for an error message. */
-    fun onScreen(): String = words()
-
-    private fun words(): String = items().mapNotNull { it.shown }.joinToString(" | ").take(MESSAGE_CHARS)
+    fun onScreen(): String = items().mapNotNull { it.shown }.joinToString(" | ").take(MESSAGE_CHARS)
 
     companion object {
         /** Generous: an emulator on a shared CI runner can be slow. */
