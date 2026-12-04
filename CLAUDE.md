@@ -215,6 +215,20 @@ These are built in already. Keep them when changing the areas they cover.
   (`ProgrammeBatch.MOST_READS`, the largest first) when no player is open (`PlaybackEngine.openCount`) and the
   device can update movies with the channels (`UpdatesTogether`). Otherwise it reads one at a time. The two reads
   share the memory for their write batches (`ProgrammeBatch.reads`). This is decided once, before the reads start.
+- **Updates give way to playback** (the owner, 2026-12-04):
+  - An update's work runs at thread priority 5 (`UpdatePriority`), not 10: from 10, Android moves a thread to the
+    background group, which is slower even on an idle TV. Room's threads also get it while they do an update's work.
+  - While a player is open, movies and series do not update at the same time as the channels and the guide.
+  - An update's downloads wait until 15 seconds after a stream starts (`PlaybackEngine.updatesWait`, through
+    `ServerSlots`). `TestApp` turns this off (`AppContainer.updatesWait`): the wait's clock is not the tests' clock.
+- **Update status** (the owner, 2026-12-04, in place of the corner message since 1.53.0; `ui/common/UpdateStatus.kt`):
+  - On a TV, a ring around the playlist switcher's initial: an arc for each part, a tick when done, red after a
+    failure until the card is seen. The switcher's width never changes: the name and "Updating" each keep their room.
+  - With focus on the switcher, a card under it shows every task that runs (each guide too). Focus stays on the
+    switcher.
+  - On a phone, a line at the bottom opens the same details on a sheet.
+  - It never takes focus, never moves the layout, and is hidden during playback. A run that starts during playback
+    does not flash.
 - **Audio passthrough** (Dolby Atmos and other surround formats go to the soundbar or TV) is on by default, with a
   setting to turn it off.
 - **Subtitles** default to forced subtitles only, in the system language. Settings choose the default language or

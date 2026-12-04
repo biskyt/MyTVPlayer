@@ -20,6 +20,8 @@ class TestApp : MyTvApp() {
         // The TV's screens, as Robolectric reports a touch screen: a test of the phone's sets it otherwise.
         autoFindsTv = { true }
         super.onCreate()
+        // An update's downloads do not wait for the first seconds of playback: see AppContainer.updatesWait.
+        container.updatesWait = {}
     }
 
     override fun scheduleDailyRefresh() = Unit

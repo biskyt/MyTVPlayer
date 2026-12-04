@@ -91,7 +91,7 @@ fun StatusPanel(status: WorkStatus?) {
     // Read here, not by the page: progress ticks then redraw just this box.
     val sync = LocalContext.current.container.sync.state.collectAsState().value
     // Not an earlier failure: that isn't what is happening now.
-    // The update shows in the corner too (SyncToast): here, under the page's own work.
+    // The update shows in the top bar or at the bottom too (see UpdateStatus): here, under the page's own work.
     val progress =
         sync.takeUnless { it is SyncState.Failed }?.let(::syncTexts)?.flatMap { listOfNotNull(it.title, it.detail) }
             ?.joinToString("\n")?.ifEmpty { null }

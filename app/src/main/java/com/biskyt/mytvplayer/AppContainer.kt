@@ -73,6 +73,7 @@ import com.biskyt.mytvplayer.launcher.LauncherWriter
 import com.biskyt.mytvplayer.launcher.TvLauncher
 import com.biskyt.mytvplayer.player.Ac3Encoder
 import com.biskyt.mytvplayer.player.PlaybackEngine
+import com.biskyt.mytvplayer.ui.common.UpdateStatus
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -156,8 +157,17 @@ class AppContainer(context: Context, launcherWriter: LauncherWriter = TvLauncher
     /** The same for the player's streams (see [playerClient]). */
     val playerProxies = ProxyClients(playerClient(http))
 
+    /**
+     * What an update's download waits for first: the first seconds of playback (see PlaybackEngine.updatesWait). Tests
+     * do not wait: their clock is not the one that a wait uses.
+     */
+    var updatesWait: suspend () -> Unit = { PlaybackEngine.updatesWait() }
+
     /** The downloads from each server, shared by the channels, movies and series, and the guides. */
-    private val serverSlots = ServerSlots()
+    private val serverSlots = ServerSlots(beforeEach = { updatesWait() })
+
+    /** What the background updates show, kept while the app runs: a failure seen does not show again (see UpdateStatus). */
+    val updateStatus = UpdateStatus()
     val epg = EpgRepository(
         db,
         http,
@@ -205,7 +215,8 @@ class AppContainer(context: Context, launcherWriter: LauncherWriter = TvLauncher
         vod,
         epg,
         settings,
-        together = { UpdatesTogether.allowed(appContext) },
+        // Not together while a player is open: one task at a time leaves more of the processor to it.
+        together = { UpdatesTogether.allowed(appContext) && PlaybackEngine.openCount == 0 },
         otherTvChoices = { progressSync.awaitRunning() },
         stats = updateStats
     )

@@ -24,7 +24,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
-/** A message in the corner of a phone's screen stays clear of the tab bar along the bottom (the owner, 2026-11-25). */
+/** The update line at the bottom of a phone's screen stays clear of the tab bar (the owner, 2026-11-25). */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = TestApp::class, qualifiers = "+w390dp-h844dp-xxhdpi")
 class PhoneToastUiTest {
@@ -48,7 +48,7 @@ class PhoneToastUiTest {
     fun `a failed update on Home is above the tab bar`() {
         compose.setContent { AppRoot() }
         compose.waitForText("Live TV")
-        // The provider is gone: the update fails, and says so in the corner.
+        // The provider is gone: the update fails, and says so at the bottom.
         provider.close()
         runBlocking { app.container.sync.refreshNow(pid) }
         compose.waitForText("The last update failed")

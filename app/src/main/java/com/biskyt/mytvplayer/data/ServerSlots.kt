@@ -15,9 +15,10 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
  *
  * The downloads are the account check (which does not try again: it shows nothing when it fails) and the channel list, the movie and series lists, M3U playlists and guides (also
  * a guide that the user adds). The check of a playlist that the user adds, and the pages of films and series, do not
- * count.
+ * count. Each download first waits for [beforeEach] (the app: the first seconds of playback, see PlaybackEngine.updatesWait).
+ * The update holds its turn (see SyncManager) while it waits: it is the update that waits, not the work after it.
  */
-class ServerSlots {
+class ServerSlots(private val beforeEach: suspend () -> Unit = {}) {
     /** The downloads that run from each server; [SAME_TIME] while one tries again alone. */
     private val running = HashMap<String, MutableStateFlow<Int>>()
 
@@ -38,6 +39,7 @@ class ServerSlots {
 
     /** Runs [block] once [places] of the [SAME_TIME] are free on its server. */
     private suspend fun <T> run(count: MutableStateFlow<Int>, places: Int, block: suspend () -> T): T {
+        beforeEach()
         while (true) {
             val now = count.first { it + places <= SAME_TIME }
             if (count.compareAndSet(now, now + places)) break

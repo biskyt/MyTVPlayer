@@ -22,7 +22,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalContext
@@ -48,10 +47,11 @@ import com.biskyt.mytvplayer.ui.common.LocalAmbience
 import com.biskyt.mytvplayer.ui.common.LocalBarsHidden
 import com.biskyt.mytvplayer.ui.common.LocalTopBarInset
 import com.biskyt.mytvplayer.ui.common.LocalTouch
-import com.biskyt.mytvplayer.ui.common.SyncToast
+import com.biskyt.mytvplayer.ui.common.LocalUpdateStatus
 import com.biskyt.mytvplayer.ui.common.Tab
 import com.biskyt.mytvplayer.ui.common.TabScaffoldGap
 import com.biskyt.mytvplayer.ui.common.TopBar
+import com.biskyt.mytvplayer.ui.common.UpdateOverlay
 import com.biskyt.mytvplayer.ui.common.barsHiddenOn
 import com.biskyt.mytvplayer.ui.common.onGuideKey
 import com.biskyt.mytvplayer.ui.guide.GuideMatchingScreen
@@ -84,6 +84,7 @@ import com.biskyt.mytvplayer.ui.theme.LocalFormFactor
 import com.biskyt.mytvplayer.ui.theme.MyTvTheme
 import com.biskyt.mytvplayer.ui.theme.Palette
 import com.biskyt.mytvplayer.ui.theme.TvCanvas
+import com.biskyt.mytvplayer.ui.theme.bd
 import com.biskyt.mytvplayer.ui.theme.looksLikeTv
 import com.biskyt.mytvplayer.ui.vod.MoreLikeScreen
 import com.biskyt.mytvplayer.ui.vod.MovieDetailsScreen
@@ -174,10 +175,22 @@ fun AppRoot() {
                     .guideButton(nav, hasPlaylist)
             ) {
                 PhoneOrientation(nav.current.screen, realTv)
-                CompositionLocalProvider(LocalAmbience provides ambience, LocalBarsHidden provides barsHidden) {
+                // The background updates: a ring in the top bar, or a line at the bottom on a phone (see UpdateStatus).
+                val updates = container.updateStatus
+                LaunchedEffect(updates) { updates.follow(container.sync.state) }
+                CompositionLocalProvider(
+                    LocalAmbience provides ambience,
+                    LocalBarsHidden provides barsHidden,
+                    LocalUpdateStatus provides updates
+                ) {
                     NavHost(nav) { screen -> ScreenContent(screen, hasPlaylist) }
                 }
-                SyncToast(nav, Modifier.align(Alignment.BottomEnd).padding(toastPadding(LocalFormFactor.current, nav.current.screen)))
+                UpdateOverlay(
+                    updates,
+                    nav,
+                    cardPadding = PaddingValues(top = UPDATE_CARD_TOP, end = UPDATE_CARD_END),
+                    linePadding = updateLinePadding(LocalFormFactor.current, nav.current.screen)
+                )
             }
         }
     }
@@ -353,20 +366,24 @@ private val Screen.hasPhoneTabs: Boolean
         this is Screen.Catchup
 
 /**
- * The room around the corner message (SyncToast): 24 dp, and clear of a phone's tab bar at the bottom or an unfolded
+ * The room around the phone's update line (see UpdateOverlay): 24 dp, and clear of a phone's tab bar at the bottom or an unfolded
  * screen's rail at the side, on the screens that have them.
  */
-internal fun toastPadding(form: FormFactor, screen: Screen): PaddingValues {
+internal fun updateLinePadding(form: FormFactor, screen: Screen): PaddingValues {
     val bars = screen.hasPhoneTabs
     return PaddingValues(
-        start = TOAST_GAP + if (bars && form == FormFactor.UNFOLDED) PhoneRailWidth else 0.dp,
-        end = TOAST_GAP,
-        top = TOAST_GAP,
-        bottom = TOAST_GAP + if (bars && form == FormFactor.PHONE) PhoneTabBarHeight else 0.dp
+        start = LINE_GAP + if (bars && form == FormFactor.UNFOLDED) PhoneRailWidth else 0.dp,
+        end = LINE_GAP,
+        top = LINE_GAP,
+        bottom = LINE_GAP + if (bars && form == FormFactor.PHONE) PhoneTabBarHeight else 0.dp
     )
 }
 
-private val TOAST_GAP = 24.dp
+private val LINE_GAP = 24.dp
+
+/** The update card on a TV: under the top bar, at its end, under the playlist switcher (see TopBar). */
+private val UPDATE_CARD_TOP = 52.bd
+private val UPDATE_CARD_END = 30.bd
 
 /**
  * Hides a touch screen's system bars while watching, and shows them on the other screens unless the user chose full

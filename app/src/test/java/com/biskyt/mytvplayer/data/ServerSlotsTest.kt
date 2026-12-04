@@ -46,6 +46,17 @@ class ServerSlotsTest {
     }
 
     @Test
+    fun `each download waits for its hook first, a try again too`() = runBlocking {
+        val events = mutableListOf<String>()
+        val hooked = ServerSlots(beforeEach = { events += "wait" })
+        hooked.withSlot("http://provider.example/a", failed = { it == 1 }) {
+            events += "download"
+            events.size / 2
+        }
+        assertEquals(listOf("wait", "download", "wait", "download"), events)
+    }
+
+    @Test
     fun `other servers download at the same time`() {
         val urls = List(2) { "http://provider.example:8080/xmltv.php?n=$it" } +
             listOf("https://guides.example/uk.xml.gz", "http://provider.example:80/xmltv.php")

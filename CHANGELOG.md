@@ -3,6 +3,12 @@
 Each version's section becomes its GitHub release notes, so it is written for the people using the app: plain
 English, one bullet of one sentence per change.
 
+## 1.53.0
+- On a TV, a ring around the playlist's initial in the top bar shows the background updates, in place of the box in the corner.
+- On a TV, the update's details show under the playlist's name while it has focus.
+- On a phone, a small line at the bottom of the screen shows the updates, and a tap on it shows their details.
+- Background updates leave more of the processor and the network to playback.
+
 ## 1.52.0
 - On a TV with memory to spare, a guide update reads two guides at the same time while no video is open.
 

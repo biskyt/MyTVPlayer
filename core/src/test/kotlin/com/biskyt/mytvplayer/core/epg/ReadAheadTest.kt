@@ -22,6 +22,13 @@ class ReadAheadTest {
     }
 
     @Test
+    fun `its hook runs first on its own thread`() {
+        var on: Thread? = null
+        ReadAhead(ByteArrayInputStream(bytes(10)), name = "hooked", onThread = { on = Thread.currentThread() }).use { it.readBytes() }
+        assertEquals("hooked", on?.name)
+    }
+
+    @Test
     fun `byte by byte too`() {
         val data = bytes(100)
         ReadAhead(ByteArrayInputStream(data), pieceSize = 8, pieces = 3).use { input ->

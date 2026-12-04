@@ -21,6 +21,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** What a background refresh is doing, for the small status line in the UI. */
@@ -275,7 +276,8 @@ class SyncManager(
      */
     private suspend fun <T> ifInUse(playlistId: Long, block: suspend () -> T): T? {
         if (settings.current().activePlaylistId != playlistId) return null
-        val job = scope.async { block() }
+        // A job of the app's scope: it does not get the caller's priority by itself.
+        val job = scope.async(UpdatePriority) { block() }
         val work = playlistId to job
         running = work
         try {
@@ -347,7 +349,8 @@ class SyncManager(
     @Suppress("TooGenericExceptionCaught")
     private suspend fun <T> attempt(@StringRes failure: Int, block: suspend () -> T): Result<T> = mutex.withLock {
         try {
-            Result.success(block().also { _state.value = SyncState.Idle })
+            // At a lower priority than playback and the screens (see UpdatePriority).
+            Result.success(withContext(UpdatePriority) { block() }.also { _state.value = SyncState.Idle })
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
