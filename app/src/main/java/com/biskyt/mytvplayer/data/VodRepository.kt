@@ -28,7 +28,6 @@ import com.biskyt.mytvplayer.data.db.VodFavouriteEntity
 import com.biskyt.mytvplayer.data.db.WatchProgressEntity
 import java.io.InputStream
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
@@ -356,9 +355,11 @@ class VodRepository(
         val client = playlists.client(p)
         val started = AtomicBoolean()
         val failure = AtomicReference<java.io.IOException?>(null)
-        // Items read so far of each list, for a progress count of each.
-        val movies = AtomicInteger()
-        val series = AtomicInteger()
+        // Items read so far of each list, for a progress count of each. Set and told under one lock: otherwise one
+        // list's count, read before the other list set its own, could be told last, and the last count would be short.
+        val counts = Any()
+        var movies = 0
+        var series = 0
 
         // Both lists at once (the owner, 2026-11-22): their downloads and reading go on side by side, on two of the TV's
         // cores. The database writes their batches one at a time.
@@ -383,8 +384,10 @@ class VodRepository(
                     XtreamMovie::categoryId,
                     { db.movieRows(p.id, it) },
                     {
-                        movies.set(it)
-                        onProgress(VodCount(it, series.get()))
+                        synchronized(counts) {
+                            movies = it
+                            onProgress(VodCount(movies, series))
+                        }
                     }
                 ) { movieEntity(p.id, it) }
             }
@@ -399,8 +402,10 @@ class VodRepository(
                     XtreamSeries::categoryId,
                     { db.seriesRows(p.id, it) },
                     {
-                        series.set(it)
-                        onProgress(VodCount(movies.get(), it))
+                        synchronized(counts) {
+                            series = it
+                            onProgress(VodCount(movies, series))
+                        }
                     }
                 ) { seriesEntity(p.id, it) }
             }
