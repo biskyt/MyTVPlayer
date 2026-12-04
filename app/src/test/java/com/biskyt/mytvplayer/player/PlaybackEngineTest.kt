@@ -11,6 +11,8 @@ import com.biskyt.mytvplayer.ui.player.RetryBudget
 import com.biskyt.mytvplayer.ui.player.keepsTrying
 import com.biskyt.mytvplayer.ui.player.retryDelayMs
 import java.time.Duration
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -57,15 +59,25 @@ class PlaybackEngineTest {
         val now = { testScheduler.currentTime }
         val before = PlaybackEngine.startedAtForTests
         PlaybackEngine.started(now())
-        PlaybackEngine.updatesWait(now, playing = true)
+        PlaybackEngine.updatesWait(now, playing = { true })
         assertEquals(PlaybackEngine.UPDATES_WAIT_MS, now())
         // Later in playback: no wait.
-        PlaybackEngine.updatesWait(now, playing = true)
+        PlaybackEngine.updatesWait(now, playing = { true })
         assertEquals(PlaybackEngine.UPDATES_WAIT_MS, now())
         // With no player open: no wait.
         PlaybackEngine.started(now())
-        PlaybackEngine.updatesWait(now, playing = false)
+        PlaybackEngine.updatesWait(now, playing = { false })
         assertEquals(PlaybackEngine.UPDATES_WAIT_MS, now())
+        // A player that closes ends the wait (it is checked each second).
+        val start = now()
+        PlaybackEngine.started(start)
+        var open = true
+        launch {
+            delay(2_000)
+            open = false
+        }
+        PlaybackEngine.updatesWait(now, playing = { open })
+        assertEquals(start + 2_000, now())
         // Process-wide: as it was, for the tests after this one.
         PlaybackEngine.started(before)
     }
