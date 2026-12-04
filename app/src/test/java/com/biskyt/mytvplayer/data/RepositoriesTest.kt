@@ -299,7 +299,7 @@ class RepositoriesTest {
         // Adding a guide reads its own programmes, with progress; the provider's guide isn't read again.
         val added = mutableListOf<GuideStep>()
         val extra = epg.addSource("Extra", provider.url + "xmltv.php?username=me&password=secret&extra=1", id)
-        epg.importAll(listOf(id), only = extra) { added += it }
+        epg.importAll(listOf(id), GuideRun(only = extra)) { added += it }
         assertTrue(added.any { it is GuideStep.Loading && it.guide == "Extra" && it.fraction != null })
         assertTrue(added.none { it is GuideStep.Loading && it.guide.orEmpty().startsWith("Home") })
     }

@@ -253,4 +253,21 @@
     <string name="settings_tmdb_phone_nearby">A página não abre? No celular, permita Dispositivos próximos para o navegador: Configurações › Apps › o navegador › Permissões.</string>
     <string name="settings_downloads">Downloads</string>
     <string name="settings_downloads_help">Adiciona Baixar às opções de filmes e episódios. Eles são salvos na pasta Download, em Movies e TV Shows, com uma pasta para cada título.</string>
+    <!-- Misc settings › Last update: how the last update of each part went. -->
+    <string name="settings_last_update">Última atualização</string>
+    <string name="settings_last_update_help">Quando os canais, filmes, séries e o guia foram atualizados pela última vez, e quanto tempo cada um levou</string>
+    <string name="settings_last_update_none">Nenhuma atualização foi feita desde que esta versão foi instalada.</string>
+    <!-- %1$s: when the part started (date and time); %2$s: how long it took ("12.3 s") -->
+    <string name="settings_last_update_part">%1$s · levou %2$s</string>
+    <string name="settings_last_update_failed">Parou com um erro.</string>
+    <string name="settings_last_update_unchanged">Não foi lido de novo: sem mudanças no servidor</string>
+    <string name="settings_last_update_vod_title">Filmes e séries</string>
+    <!-- %1$s and %2$s: how many movies and series were read -->
+    <string name="settings_last_update_vod">Filmes: %1$s · Séries: %2$s</string>
+    <string name="settings_last_update_guide">Guia de TV</string>
+    <plurals name="settings_last_update_channels">
+        <item quantity="one">%s canal</item>
+        <item quantity="many">%s canais</item>
+        <item quantity="other">%s canais</item>
+    </plurals>
 </resources>

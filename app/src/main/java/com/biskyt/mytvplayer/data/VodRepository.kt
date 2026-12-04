@@ -27,6 +27,7 @@ import com.biskyt.mytvplayer.data.db.VodCard
 import com.biskyt.mytvplayer.data.db.VodFavouriteEntity
 import com.biskyt.mytvplayer.data.db.WatchProgressEntity
 import java.io.InputStream
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.Dispatchers
@@ -89,6 +90,8 @@ class VodRepository(
     private val log: ChoiceLog = ChoiceLog(db),
     /** Playback stopped, or the user forgot something: for the TV's home screen (see LauncherSync.republish). */
     private val onStopped: () -> Unit = {},
+    /** The limit of downloads from each server (see ServerSlots). */
+    private val serverSlots: ServerSlots = ServerSlots(),
 ) {
     private val vod = db.vod()
     private val categories = db.categories()
@@ -343,53 +346,63 @@ class VodRepository(
     /**
      * Downloads the movie and series lists, only for included categories (by default those of the TV's
      * language/country, like live TV): from the Xtream account, or an M3U playlist's movie and series playlists.
+     * [onStart] runs once: for Xtream, when the first list can start (see ServerSlots); for M3U, at once.
      */
-    suspend fun sync(p: PlaylistEntity, onProgress: (VodCount) -> Unit = {}) {
-        if (p.isM3u) return m3u.sync(p, onProgress)
+    suspend fun sync(p: PlaylistEntity, onStart: () -> Unit = {}, onProgress: (VodCount) -> Unit = {}) {
+        if (p.isM3u) {
+            onStart()
+            return m3u.sync(p, onProgress)
+        }
         val client = playlists.client(p)
+        val started = AtomicBoolean()
         val failure = AtomicReference<java.io.IOException?>(null)
         // Items read so far of each list, for a progress count of each.
         val movies = AtomicInteger()
         val series = AtomicInteger()
 
-        // Both lists at once (the owner, 2026-11-22): their downloads and reading go on side by side, on two of the
-        // TV's cores. The database writes their batches one at a time.
+        // Both lists at once (the owner, 2026-11-22): their downloads and reading go on side by side, on two of the TV's
+        // cores. The database writes their batches one at a time.
         coroutineScope {
-            launch(Dispatchers.IO) {
+            // Each list on its own thread, as one of its server's downloads (see ServerSlots).
+            fun list(block: suspend () -> Int) = launch(Dispatchers.IO) {
                 failure.guarded {
-                    syncKind(
-                        p.id,
-                        CAT_MOVIE,
-                        client,
-                        client::movieCategories,
-                        XtreamList.MOVIES,
-                        client::movies,
-                        XtreamMovie::categoryId,
-                        { db.movieRows(p.id, it) },
-                        {
-                            movies.set(it)
-                            onProgress(VodCount(it, series.get()))
-                        }
-                    ) { movieEntity(p.id, it) }
+                    serverSlots.withSlot(p.server) {
+                        if (started.compareAndSet(false, true)) onStart()
+                        block()
+                    }
                 }
             }
-            launch(Dispatchers.IO) {
-                failure.guarded {
-                    syncKind(
-                        p.id,
-                        CAT_SERIES,
-                        client,
-                        client::seriesCategories,
-                        XtreamList.SERIES,
-                        client::series,
-                        XtreamSeries::categoryId,
-                        { db.seriesRows(p.id, it) },
-                        {
-                            series.set(it)
-                            onProgress(VodCount(movies.get(), it))
-                        }
-                    ) { seriesEntity(p.id, it) }
-                }
+            list {
+                syncKind(
+                    p.id,
+                    CAT_MOVIE,
+                    client,
+                    client::movieCategories,
+                    XtreamList.MOVIES,
+                    client::movies,
+                    XtreamMovie::categoryId,
+                    { db.movieRows(p.id, it) },
+                    {
+                        movies.set(it)
+                        onProgress(VodCount(it, series.get()))
+                    }
+                ) { movieEntity(p.id, it) }
+            }
+            list {
+                syncKind(
+                    p.id,
+                    CAT_SERIES,
+                    client,
+                    client::seriesCategories,
+                    XtreamList.SERIES,
+                    client::series,
+                    XtreamSeries::categoryId,
+                    { db.seriesRows(p.id, it) },
+                    {
+                        series.set(it)
+                        onProgress(VodCount(movies.get(), it))
+                    }
+                ) { seriesEntity(p.id, it) }
             }
         }
         failure.get()?.let { throw it }

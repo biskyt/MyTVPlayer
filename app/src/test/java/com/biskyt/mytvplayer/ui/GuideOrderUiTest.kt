@@ -7,6 +7,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
+import com.biskyt.mytvplayer.data.GuideRun
 import com.biskyt.mytvplayer.testutil.FakeProvider
 import com.biskyt.mytvplayer.testutil.Navigators
 import com.biskyt.mytvplayer.testutil.TestApp
@@ -54,7 +55,7 @@ class GuideOrderUiTest {
         providersName = source.name
         providers = source.id
         extra = c.epg.addSource("Extra", provider.url + "xmltv.php?username=me&password=secret&extra=1", pid)
-        c.epg.importAll(listOf(pid), only = extra)
+        c.epg.importAll(listOf(pid), GuideRun(only = extra))
     }
 
     @After

@@ -47,17 +47,20 @@ class UpdatesTogetherTest {
 
     private fun SyncState.parts() = (this as? SyncState.Together)?.parts ?: listOf(this)
 
+    /** Waits, at most [ms], until [done]. */
+    private fun waitFor(ms: Long, done: () -> Boolean) {
+        val end = System.currentTimeMillis() + ms
+        while (!done() && System.currentTimeMillis() < end) Thread.sleep(10)
+    }
+
     /**
-     * Refreshes the playlist with [together]. The movie list waits, at most [WAIT_MS], until the guide shows: movies and
-     * series that update at the same time are then sure to show with the guide.
+     * Refreshes the playlist with [together]. The movie list waits, at most [WAIT_MS], until the guide shows: movies
+     * and series that update at the same time are then sure to show with the guide.
      */
-    private fun refresh(together: Boolean) = runBlocking {
+    private fun refresh(together: Boolean, onMovies: () -> Unit = { waitFor(WAIT_MS) { saw { it is SyncState.Guide } } }) = runBlocking {
         val id = c.addHomeTv(server)
-        server.onMovies = {
-            val end = System.currentTimeMillis() + WAIT_MS
-            while (!saw { it is SyncState.Guide } && System.currentTimeMillis() < end) Thread.sleep(10)
-        }
-        val sync = SyncManager(scope, c.playlists, c.vod, c.epg, c.settings) { together }
+        server.onMovies = onMovies
+        val sync = SyncManager(scope, c.playlists, c.vod, c.epg, c.settings, together = { together })
         scope.launch { sync.state.collect { states += it } }
         assertTrue(sync.refreshNow(id).isSuccess)
         assertEquals(SyncState.Idle, sync.state.value)

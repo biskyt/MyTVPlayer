@@ -120,6 +120,7 @@ sealed interface Screen {
     data object PlaybackSettings : Screen
     data object Appearance : Screen
     data object MiscSettings : Screen
+    data object LastUpdate : Screen
     data object Parental : Screen
     data object Sync : Screen
     data object GuideSources : Screen
@@ -266,7 +267,8 @@ fun NavHost(navigator: Navigator, content: @Composable (Screen) -> Unit) {
 val Screen.isSettings: Boolean
     get() = when (this) {
         Screen.Welcome, Screen.Settings, Screen.Playlists, is Screen.PlaylistEdit, is Screen.Categories, Screen.PlaybackSettings,
-        Screen.Appearance, Screen.MiscSettings, Screen.Parental, Screen.Sync, Screen.GuideSources, is Screen.GuideMatching,
+        Screen.Appearance, Screen.MiscSettings, Screen.LastUpdate, Screen.Parental, Screen.Sync, Screen.GuideSources,
+        is Screen.GuideMatching,
         Screen.Backup, Screen.About, Screen.Licences -> true
         Screen.Home, is Screen.Live, is Screen.Movies, is Screen.Series, is Screen.Search, is Screen.Catchup, is Screen.Player,
         is Screen.VodPlayer, is Screen.CatchupPlayer, is Screen.MovieDetails, is Screen.SeriesDetails, is Screen.Person,

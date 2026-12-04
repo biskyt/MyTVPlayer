@@ -1,5 +1,6 @@
 package com.biskyt.mytvplayer.player
 
+import android.os.SystemClock
 import android.view.Display
 import android.view.Window
 import androidx.activity.compose.LocalActivity
@@ -89,6 +90,22 @@ fun videoFrameRate(tracks: Tracks): Float? = tracks.groups.filter { it.type == C
 class FrameRateMatch(private val window: Window, private val display: Display) {
     private var before: Int? = null
 
+    /** When [match] last asked for another mode (SystemClock.elapsedRealtime), or null if it did not. */
+    private var askedAt: Long? = null
+
+    /**
+     * True when a pause of [reason] comes from the last change of mode. While the TV changes its refresh rate, HDMI
+     * connects again, and Android tells the player that the sound is "becoming noisy", as when headphones are unplugged.
+     * The player pauses for that, so a video whose rate changed started paused (the owner, 2026-12-04).
+     */
+    fun pausedBySwitch(reason: Int): Boolean {
+        if (reason != Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY) return false
+        val switched = askedAt?.let { SystemClock.elapsedRealtime() - it <= SWITCH_MS } == true
+        // Only the first after a change: headphones switched off just after it still pause the video.
+        askedAt = null
+        return switched
+    }
+
     /**
      * Asks for the mode that fits [frameRate]. When the current mode fits, nothing changes. With no mode that fits, or a
      * rate not known, the window's own choice comes back ([restore]): the mode of the last video does not stay.
@@ -102,6 +119,7 @@ class FrameRateMatch(private val window: Window, private val display: Display) {
         if (before == null) before = attributes.preferredDisplayModeId
         attributes.preferredDisplayModeId = id
         window.attributes = attributes
+        askedAt = SystemClock.elapsedRealtime()
     }
 
     /** Gives back the window's own choice, if [match] changed it. */
@@ -109,6 +127,12 @@ class FrameRateMatch(private val window: Window, private val display: Display) {
         val choice = before ?: return
         before = null
         window.attributes = window.attributes.also { it.preferredDisplayModeId = choice }
+        askedAt = SystemClock.elapsedRealtime()
+    }
+
+    private companion object {
+        /** How long after a change of mode its "becoming noisy" can come: the TV can take a few seconds to change. */
+        const val SWITCH_MS = 10_000L
     }
 }
 
@@ -129,6 +153,10 @@ fun MatchFrameRate(player: Player?, on: () -> Boolean) {
     DisposableEffect(match, player) {
         val listener = object : Player.Listener {
             override fun onTracksChanged(tracks: Tracks) = match.match(videoFrameRate(tracks))
+
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (!playWhenReady && match.pausedBySwitch(reason)) player?.play()
+            }
         }
         player?.let {
             match.match(videoFrameRate(it.currentTracks))

@@ -53,12 +53,14 @@ import com.biskyt.mytvplayer.data.ProgrammeBatch
 import com.biskyt.mytvplayer.data.ProgressSync
 import com.biskyt.mytvplayer.data.ProxyMonitor
 import com.biskyt.mytvplayer.data.SearchRepository
+import com.biskyt.mytvplayer.data.ServerSlots
 import com.biskyt.mytvplayer.data.SettingsRepository
 import com.biskyt.mytvplayer.data.SimilarRepository
 import com.biskyt.mytvplayer.data.SyncAccount
 import com.biskyt.mytvplayer.data.SyncManager
 import com.biskyt.mytvplayer.data.SyncedChoices
 import com.biskyt.mytvplayer.data.TmdbRepository
+import com.biskyt.mytvplayer.data.UpdateStatsStore
 import com.biskyt.mytvplayer.data.UpdatesTogether
 import com.biskyt.mytvplayer.data.VodRepository
 import com.biskyt.mytvplayer.data.VpnMonitor
@@ -153,17 +155,21 @@ class AppContainer(context: Context, launcherWriter: LauncherWriter = TvLauncher
 
     /** The same for the player's streams (see [playerClient]). */
     val playerProxies = ProxyClients(playerClient(http))
+
+    /** The downloads from each server, shared by the channels, movies and series, and the guides. */
+    private val serverSlots = ServerSlots()
     val epg = EpgRepository(
         db,
         http,
         context.filesDir,
         appScope,
         proxies = proxies,
+        serverSlots = serverSlots,
         log = choiceLog,
         programmeBatch = { ProgrammeBatch.rows(context) }
     )
     val categoryStore = CategoryStore(db, choiceLog)
-    val playlists = PlaylistRepository(db, http, settings, epg, context.cacheDir.resolve("playlists"), categoryStore, proxies)
+    val playlists = PlaylistRepository(db, http, settings, epg, context.cacheDir.resolve("playlists"), categoryStore, proxies, serverSlots)
     val channels = ChannelRepository(db, choiceLog)
 
     /**
@@ -178,7 +184,7 @@ class AppContainer(context: Context, launcherWriter: LauncherWriter = TvLauncher
 
     // When playback stops (or the user forgets something), Continue watching goes to the TV's home screen at once (the
     // owner, 2026-11-15), not once changes settle. While that is off, only the setting is read.
-    val vod = VodRepository(db, playlists, categoryStore, progressSync, choiceLog) { launcherSync.playbackStopped() }
+    val vod = VodRepository(db, playlists, categoryStore, progressSync, choiceLog, { launcherSync.playbackStopped() }, serverSlots)
     private val syncedChoices by lazy { SyncedChoices(db, channels, vod, categoryStore, parental, epg) }
     val favourites = Favourites(appScope, settings, channels, vod)
     val search = SearchRepository(db)
@@ -188,7 +194,20 @@ class AppContainer(context: Context, launcherWriter: LauncherWriter = TvLauncher
         epg.programmes(p.id, listOf(ch.streamId), from, to, details = false)[ch.streamId].orEmpty()
             .map { CatchupProgramme(it.startMs, it.stopMs, it.title, it.description, hasArchive = true) }
     })
-    val sync: SyncManager = SyncManager(appScope, playlists, vod, epg, settings) { UpdatesTogether.allowed(appContext) }
+
+    /** How the last run of each part of the updates went (Misc settings › Last update). */
+    val updateStats = UpdateStatsStore(context.filesDir)
+
+    val sync: SyncManager = SyncManager(
+        appScope,
+        playlists,
+        vod,
+        epg,
+        settings,
+        together = { UpdatesTogether.allowed(appContext) },
+        otherTvChoices = { progressSync.awaitRunning() },
+        stats = updateStats
+    )
     val vpn = VpnMonitor(context, appScope)
 
     /** Whether the active playlist's proxy works: checked only while it shows (setting "Warn if the proxy is not working"). */

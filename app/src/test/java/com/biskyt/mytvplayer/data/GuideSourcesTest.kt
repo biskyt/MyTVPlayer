@@ -190,7 +190,7 @@ class GuideSourcesTest {
         val c = app.container
         val home = c.addHomeTv(provider, guide = true)
         val extra = c.epg.addSource("Extra", provider.url + "xmltv.php?username=me&password=secret&extra=1", home)
-        c.epg.importAll(listOf(home), only = extra)
+        c.epg.importAll(listOf(home), GuideRun(only = extra))
         c.epg.setManual(home, 103, extra, "cine.fr") // its programmes are loaded shortly after
         fun programmes() = c.db.openHelper.readableDatabase.query("SELECT COUNT(*) FROM programme WHERE sourceId = $extra").use {
             it.moveToFirst()

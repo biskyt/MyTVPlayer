@@ -362,6 +362,12 @@ fun MiscSettingsScreen() {
         item { LayoutRow() }
         item { LauncherRow(homeRows) }
         item { NetworkWarningRows() }
+        item {
+            val nav = LocalNavigator.current
+            SettingRow(stringResource(R.string.settings_last_update), stringResource(R.string.settings_last_update_help), {
+                nav.push(Screen.LastUpdate)
+            })
+        }
     }
 }
 

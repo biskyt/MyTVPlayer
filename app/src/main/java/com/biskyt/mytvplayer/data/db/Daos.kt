@@ -516,6 +516,9 @@ interface EpgDao {
     @Query("UPDATE epg_source SET lastError = :error WHERE id = :id")
     suspend fun setSourceError(id: Long, error: String?)
 
+    @Query("UPDATE epg_source SET lastError = NULL WHERE id = :id AND lastError IS NOT NULL")
+    suspend fun clearSourceError(id: Long)
+
     // Only these columns: a long import mustn't write back an older copy of the rest (a new address, say).
     @Query("UPDATE epg_source SET lastImportAt = :at, channelCount = :channelCount, lastError = :error WHERE id = :id")
     suspend fun setImportResult(id: Long, at: Long, channelCount: Int, error: String?)

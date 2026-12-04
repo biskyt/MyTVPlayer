@@ -320,4 +320,20 @@
     <string name="settings_tmdb_phone_nearby">Page does not open? On your phone, allow Nearby devices for the browser: Settings › Apps › the browser › Permissions.</string>
     <string name="settings_downloads">Downloads</string>
     <string name="settings_downloads_help">Adds Download to the options of films and episodes. They are saved in the Download folder, in Movies and TV Shows, with a folder for each title.</string>
+    <!-- Misc settings › Last update: how the last update of each part went. -->
+    <string name="settings_last_update">Last update</string>
+    <string name="settings_last_update_help">When the channels, movies, series and guide last updated, and how long each took</string>
+    <string name="settings_last_update_none">No update has run since this version was installed.</string>
+    <!-- %1$s: when the part started (date and time); %2$s: how long it took ("12.3 s") -->
+    <string name="settings_last_update_part">%1$s · took %2$s</string>
+    <string name="settings_last_update_failed">It stopped with an error.</string>
+    <string name="settings_last_update_unchanged">Not read again: unchanged on the server</string>
+    <string name="settings_last_update_vod_title">Movies and series</string>
+    <!-- %1$s and %2$s: how many movies and series were read -->
+    <string name="settings_last_update_vod">Movies: %1$s · Series: %2$s</string>
+    <string name="settings_last_update_guide">TV guide</string>
+    <plurals name="settings_last_update_channels">
+        <item quantity="one">%s channel</item>
+        <item quantity="other">%s channels</item>
+    </plurals>
 </resources>

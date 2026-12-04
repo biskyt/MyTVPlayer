@@ -183,6 +183,9 @@ See also:
   - MyTVPlayer also accepts backup files via Open with / Share (JSON).
 - **Dolby Vision with HDR10+** (1.2.5, ported from MyPlexPlayer 0.3.2): a Dolby Vision decoder gets no HDR10+ while
   the screen shows Dolby Vision, or some TVs show HDR10; see `player/DolbyVisionCodec.kt` and `core`'s `Hdr10PlusOff`.
+- **Frame-rate matching and HDMI** (1.51.0): when the TV changes its refresh rate, HDMI connects again and Android
+  sends "audio becoming noisy", which pauses the player. `FrameRateMatch.pausedBySwitch` plays on after the first
+  such pause in the 10 s after a change of mode.
 - **User-Agent:** every stream and download sends `MyTVPlayer/<version> (+https://github.com/biskyt/MyTVPlayer)`. Wikimedia requires an identifying UA. A per-entry `http-user-agent` in an M3U overrides it for live channels.
   - Films and episodes from M3U feeds don't store a per-entry UA yet. That was offered and isn't done.
 
@@ -202,6 +205,12 @@ These are built in already. Keep them when changing the areas they cover.
 - **Memory** (the owner, 2026-11-30): "I don't want MyTVPlayer to use more memory than it needs to, to ensure it
   doesn't slow the device down. But it can use more if there is plenty available." The player's byte limit follows
   the free memory and the app's free heap for this reason (`player/BufferBytes.kt`).
+- **Downloads from one server** (the owner, 2026-12-04): an update downloads at most 3 lists and guides at the same
+  time from one server (host and port). A download that fails with a network or server error (`worthRetry`, not a
+  failed login) tries again once, alone, after the server's other downloads end (`ServerSlots`). This covers the
+  account check (which does not try again), the channel list, the movie
+  and series lists, M3U files and guides (also one that the user adds). The check of a playlist that the user adds,
+  and the pages of films and series, do not count. The owner chose this over a setting.
 - **Audio passthrough** (Dolby Atmos and other surround formats go to the soundbar or TV) is on by default, with a
   setting to turn it off.
 - **Subtitles** default to forced subtitles only, in the system language. Settings choose the default language or
@@ -228,6 +237,13 @@ These are built in already. Keep them when changing the areas they cover.
     hidden channels, ticked and restricted categories, and guide choices. Not the playlists, their logins or the PIN.
     - A repository records each user change through `ChoiceLog` (table `sync_choice`), also while the sync is off;
       `SyncedChoices` applies other TVs' choices through the same repositories. The newest change wins.
+    - In a whole refresh (as when the app opens), movies and series wait for a sync that runs before they read their
+      categories (`SyncManager.syncVod`), and a
+      request for them that a later start covers is dropped (1.51.0): otherwise the choices that the sync brings when
+      the app opens load them two times.
+    - A change of live TV categories updates only the channels, then matches new channels to the guides as last
+      downloaded and downloads only the guides that are out of date (`SyncManager.refreshChannels`, 1.51.0).
+      `SyncManager.unlessCovered` drops a request for the channels, or for movies and series, that a later update covers.
     - A new kind of choice needs a `ChoiceKinds` name, a record call where the user changes it, a branch in
       `SyncedChoices.apply`, and a seed if choices from before can exist.
 
