@@ -6,3 +6,7 @@ local.properties
 .DS_Store
 captures/
 .kotlin/
+
+# The provider login for tools/provider-snapshot.sh, and its copies of the lists: private.
+.env
+/provider-snapshots/
