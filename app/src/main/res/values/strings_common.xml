@@ -125,9 +125,11 @@
     <string name="common_sync_channels_start">Updating channels…</string>
     <string name="common_sync_vod_start">Updating movies and series…</string>
     <string name="common_sync_guide">Updating the guide…</string>
-    <!-- Its second line: %1$s is the playlist's name; %2$s how many channels (or movies and series) have loaded so far -->
+    <!-- Its second line: %1$s is the playlist's name; %2$s how many channels have loaded so far -->
     <string name="common_sync_channels_loaded">%1$s: %2$s loaded</string>
-    <string name="common_sync_vod_loaded">%1$s: %2$s loaded</string>
+    <!-- Movies and series load at the same time, each on its own line: %1$s is how many have loaded so far -->
+    <string name="common_sync_movies_loaded">Movies: %1$s loaded</string>
+    <string name="common_sync_series_loaded">Series: %1$s loaded</string>
     <!-- Box above the list of categories (Live TV, Movies, Series) that filters it by name. -->
     <string name="common_filter_categories">Filter categories</string>
     <!-- A TV programme its guide gave no title. -->

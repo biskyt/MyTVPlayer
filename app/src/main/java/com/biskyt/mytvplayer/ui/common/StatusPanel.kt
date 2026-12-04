@@ -93,7 +93,8 @@ fun StatusPanel(status: WorkStatus?) {
     // Not an earlier failure: that isn't what is happening now.
     // The update shows in the corner too (SyncToast): here, under the page's own work.
     val progress =
-        sync.takeUnless { it is SyncState.Failed }?.let(::syncText)?.let { listOfNotNull(it.title, it.detail).joinToString("\n") }
+        sync.takeUnless { it is SyncState.Failed }?.let(::syncTexts)?.flatMap { listOfNotNull(it.title, it.detail) }
+            ?.joinToString("\n")?.ifEmpty { null }
             ?: stringResource(R.string.common_please_wait)
     val shown = when {
         status?.working == true -> status.copy(detail = progress)
@@ -110,8 +111,9 @@ fun StatusPanel(status: WorkStatus?) {
         Box(Modifier.width(6.dp).fillMaxHeight().background(colour))
         Column(Modifier.padding(horizontal = 20.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(if (shown.working) "${shown.title}…" else shown.title, style = MaterialTheme.typography.titleMedium, color = colour)
-            // Up to 4 lines: the update and the step of each guide that downloads at the same time (at most 3).
-            shown.detail?.let { Text(it, style = MaterialTheme.typography.bodyLarge, maxLines = 4, overflow = TextOverflow.Ellipsis) }
+            // All the updates that run at the same time, each with its title: the channels (2 lines), the guide (up to
+            // 4: 3 guides) and movies and series (3).
+            shown.detail?.let { Text(it, style = MaterialTheme.typography.bodyLarge, maxLines = 9, overflow = TextOverflow.Ellipsis) }
         }
     }
 }

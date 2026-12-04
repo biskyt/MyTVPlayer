@@ -335,14 +335,20 @@ class VodRepository(
     // --- sync ---
 
     /**
+     * Whether [p]'s movies and series must update after its channels: an M3U playlist's channel update can change its
+     * movie and series playlists. An Xtream playlist's lists do not depend on its channels.
+     */
+    fun needsChannelsFirst(p: PlaylistEntity): Boolean = p.isM3u
+
+    /**
      * Downloads the movie and series lists, only for included categories (by default those of the TV's
      * language/country, like live TV): from the Xtream account, or an M3U playlist's movie and series playlists.
      */
-    suspend fun sync(p: PlaylistEntity, onProgress: (Int) -> Unit = {}) {
+    suspend fun sync(p: PlaylistEntity, onProgress: (VodCount) -> Unit = {}) {
         if (p.isM3u) return m3u.sync(p, onProgress)
         val client = playlists.client(p)
         val failure = AtomicReference<java.io.IOException?>(null)
-        // Items read so far of each list, for one progress count over both.
+        // Items read so far of each list, for a progress count of each.
         val movies = AtomicInteger()
         val series = AtomicInteger()
 
@@ -362,7 +368,7 @@ class VodRepository(
                         { db.movieRows(p.id, it) },
                         {
                             movies.set(it)
-                            onProgress(it + series.get())
+                            onProgress(VodCount(it, series.get()))
                         }
                     ) { movieEntity(p.id, it) }
                 }
@@ -380,7 +386,7 @@ class VodRepository(
                         { db.seriesRows(p.id, it) },
                         {
                             series.set(it)
-                            onProgress(movies.get() + it)
+                            onProgress(VodCount(movies.get(), it))
                         }
                     ) { seriesEntity(p.id, it) }
                 }
@@ -458,3 +464,6 @@ class VodRepository(
 
 /** An episode's running time, if the provider gives it. */
 private val EpisodeInfo.runningMs: Long? get() = durationSec?.takeIf { it > 0 }?.times(1_000L)
+
+/** The [movies] and [series] read so far in a movie and series update. */
+data class VodCount(val movies: Int = 0, val series: Int = 0)

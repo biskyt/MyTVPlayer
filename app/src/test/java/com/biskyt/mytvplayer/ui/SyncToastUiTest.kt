@@ -6,6 +6,7 @@ import androidx.compose.ui.test.hasText
 import com.biskyt.mytvplayer.data.ChannelFilter
 import com.biskyt.mytvplayer.data.GuideStep
 import com.biskyt.mytvplayer.data.SyncState
+import com.biskyt.mytvplayer.data.VodCount
 import com.biskyt.mytvplayer.testutil.TestApp
 import com.biskyt.mytvplayer.testutil.createUiComposeRule
 import com.biskyt.mytvplayer.testutil.waitAdvancingClock
@@ -14,6 +15,7 @@ import com.biskyt.mytvplayer.ui.common.SyncStep
 import com.biskyt.mytvplayer.ui.common.SyncText
 import com.biskyt.mytvplayer.ui.common.SyncToast
 import com.biskyt.mytvplayer.ui.common.syncText
+import com.biskyt.mytvplayer.ui.common.syncTexts
 import com.biskyt.mytvplayer.ui.theme.MyTvTheme
 import java.io.IOException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -85,7 +87,21 @@ class SyncToastUiTest {
     @Test
     fun `each update in words`() {
         assertEquals(SyncText("Updating channels…", "Home TV"), syncText(SyncState.Channels("Home TV", 0)))
-        assertEquals(SyncText("Updating movies and series…", "Home TV: 1,234 loaded"), syncText(SyncState.Vod("Home TV", 1_234)))
+        assertEquals(SyncText("Updating movies and series…", "Home TV"), syncText(SyncState.Vod("Home TV")))
+        assertEquals(
+            SyncText("Updating movies and series…", listOf(SyncStep("Movies: 1,234 loaded"), SyncStep("Series: 56 loaded"))),
+            syncText(SyncState.Vod("Home TV", VodCount(1_234, 56)))
+        )
+        // No line for a kind with none loaded yet (series load after movies from an M3U playlist).
+        assertEquals(
+            SyncText("Updating movies and series…", listOf(SyncStep("Movies: 1,234 loaded"))),
+            syncText(SyncState.Vod("Home TV", VodCount(movies = 1_234)))
+        )
+        // Updates at the same time: each in its own words.
+        assertEquals(
+            listOf("Updating channels…", "Updating movies and series…"),
+            syncTexts(SyncState.Together(listOf(SyncState.Channels("Home TV", 0), SyncState.Vod("Home TV")))).map { it.title }
+        )
         assertEquals(
             SyncText("Updating the guide…", listOf(SyncStep("Matching channels… 5 of 20", 0.25f))),
             syncText(SyncState.Guide(GuideStep.Matching(5, 20)))

@@ -83,7 +83,8 @@
     <string name="common_sync_vod_start">Mise à jour des films et séries…</string>
     <string name="common_sync_guide">Mise à jour du guide…</string>
     <string name="common_sync_channels_loaded">%1$s : %2$s chargées</string>
-    <string name="common_sync_vod_loaded">%1$s : %2$s chargés</string>
+    <string name="common_sync_movies_loaded">Films : %1$s chargés</string>
+    <string name="common_sync_series_loaded">Séries : %1$s chargées</string>
     <string name="common_filter_categories">Filtrer les catégories</string>
     <string name="common_no_title">Sans titre</string>
     <string name="common_favourite_mark">Favori</string>

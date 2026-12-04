@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -26,9 +27,12 @@ sealed interface SyncState {
     /** [playlist]'s channels, [loaded] so far. */
     data class Channels(val playlist: String, val loaded: Int) : SyncState
 
-    /** [playlist]'s movies and series, [loaded] so far. */
-    data class Vod(val playlist: String, val loaded: Int) : SyncState
+    /** [playlist]'s movies and series, [loaded] so far of each. */
+    data class Vod(val playlist: String, val loaded: VodCount = VodCount()) : SyncState
     data class Guide(val step: GuideStep) : SyncState
+
+    /** Updates that run at the same time (see [UpdatesTogether]): the channels, the guide, then movies and series. */
+    data class Together(val parts: List<SyncState>) : SyncState
 
     /** [message] is worked out when shown, so it's in the language shown then. */
     data class Failed(val error: Throwable, @param:StringRes val fallback: Int) : SyncState {
@@ -61,7 +65,8 @@ sealed interface GuideStep {
 }
 
 /**
- * Runs channel and guide refreshes one at a time in the app's scope and reports progress.
+ * Runs channel and guide refreshes one at a time in the app's scope and reports progress. Within a refresh, movies and
+ * series update at the same time as the channels and the guide when [together] says the device can do it.
  * Used both from the UI (e.g. after adding a playlist) and the daily background worker. The guide is updated for the
  * playlist in use: switching to another updates its guides that are out of date.
  */
@@ -70,11 +75,24 @@ class SyncManager(
     private val playlists: PlaylistRepository,
     private val vod: VodRepository,
     private val epg: EpgRepository,
-    private val settings: SettingsRepository
+    private val settings: SettingsRepository,
+    private val together: () -> Boolean = { false }
 ) {
     private val mutex = Mutex()
     private val _state = MutableStateFlow<SyncState>(SyncState.Idle)
     val state: StateFlow<SyncState> = _state.asStateFlow()
+
+    /** The parts of an update. */
+    private enum class Part { CHANNELS, GUIDE, VOD }
+
+    /**
+     * The parts that run now: [state] shows them all, in the order of [Part]. When none runs, it stays as it is until
+     * the update ends.
+     */
+    private val parts = RunningParts<Part, SyncState>(SyncState::Together, naturalOrder()) { _state.value = it }
+
+    /** Runs [block] as [part]; it shows its progress with the function that it gets. */
+    private suspend fun <T> runPart(part: Part, block: suspend (show: (SyncState) -> Unit) -> T): T = parts.run(part, block)
 
     init {
         // Not the playlist in use at start: only a switch to another (from any screen), which stops the old one's work.
@@ -87,14 +105,18 @@ class SyncManager(
         }
     }
 
-    /** Refreshes a playlist's channels, then the guide, then movies and series (the slowest, so last). */
+    /**
+     * Refreshes a playlist's channels, then the guide. Movies and series (the slowest) update after the guide, or at the
+     * same time as the channels and the guide when [together] allows it.
+     */
     fun refresh(playlistId: Long): Job = scope.launch { refreshNow(playlistId) }
 
     fun refreshAll(): Job = scope.launch { refreshAllNow() }
 
     /**
-     * The playlist in use: its channels, movies and series, then its guides that are out of date (as they are a day on;
-     * one just loaded, e.g. by switching to the playlist, isn't loaded again). Playlists not in use are left alone.
+     * The playlist in use: its channels and its movies and series (see [refresh]), then its guides that are out of
+     * date (as they are a day on; one just loaded, e.g. by switching to the playlist, isn't loaded again). Playlists not
+     * in use are left alone.
      */
     suspend fun refreshAllNow() {
         inUse().forEach {
@@ -111,7 +133,7 @@ class SyncManager(
 
     /** After the order of [playlistId]'s guides changed: matches its channels again (see EpgRepository.rematch). */
     suspend fun rematchGuides(playlistId: Long): Result<Map<Long, String>> = attempt(R.string.common_match_failed) {
-        ifInUse(playlistId) { epg.rematch(playlistId) { _state.value = SyncState.Guide(it) } }.orEmpty()
+        ifInUse(playlistId) { runPart(Part.GUIDE) { show -> epg.rematch(playlistId) { show(SyncState.Guide(it)) } } }.orEmpty()
     }
 
     /** Runs [block] while no refresh is running, e.g. replacing everything from a backup. */
@@ -127,13 +149,29 @@ class SyncManager(
         }
 
     private suspend fun refreshPlaylist(playlistId: Long, includeGuide: Boolean): Map<Long, String> {
-        val name = playlists.get(playlistId)?.name.orEmpty()
-        _state.value = SyncState.Channels(name, 0)
-        playlists.syncChannels(playlistId) { _state.value = SyncState.Channels(name, it) }
-        val guideErrors = if (includeGuide) importGuide(listOf(playlistId)) else emptyMap()
-        // Read again (by syncVod): updating the channels stores to the playlist (its account, M3U state).
-        syncVod(playlistId)
-        return guideErrors
+        val p = playlists.get(playlistId)
+        val sameTime = p != null && !vod.needsChannelsFirst(p) && together()
+        // A failure of one part doesn't stop the other. The first failure shows when both have ended.
+        return supervisorScope {
+            val movies = if (sameTime) async { syncVod(playlistId) } else null
+            val guideErrors = try {
+                liveTv(playlistId, p?.name.orEmpty(), includeGuide)
+            } finally {
+                movies?.join()
+            }
+            // Read again (by syncVod): updating the channels stores to the playlist (its account, M3U state).
+            if (movies != null) movies.await() else syncVod(playlistId)
+            guideErrors
+        }
+    }
+
+    /** The channels, then the guide (its channels are matched to them), if [includeGuide]. */
+    private suspend fun liveTv(playlistId: Long, name: String, includeGuide: Boolean): Map<Long, String> {
+        runPart(Part.CHANNELS) { show ->
+            show(SyncState.Channels(name, 0))
+            playlists.syncChannels(playlistId) { show(SyncState.Channels(name, it)) }
+        }
+        return if (includeGuide) importGuide(listOf(playlistId)) else emptyMap()
     }
 
     /**
@@ -196,12 +234,14 @@ class SyncManager(
     private suspend fun syncVod(playlistId: Long) {
         val p = playlists.get(playlistId) ?: return
         // An M3U playlist without movie or series playlists still syncs: to clear any it had before.
-        if (p.hasVod) _state.value = SyncState.Vod(p.name, 0)
-        vod.sync(p) { _state.value = SyncState.Vod(p.name, it) }
+        runPart(Part.VOD) { show ->
+            if (p.hasVod) show(SyncState.Vod(p.name))
+            vod.sync(p) { show(SyncState.Vod(p.name, it)) }
+        }
     }
 
     private suspend fun importGuide(playlistIds: List<Long>, only: Long? = null, outOfDate: Boolean = false) =
-        epg.importAll(playlistIds, only, outOfDate) { _state.value = SyncState.Guide(it) }
+        runPart(Part.GUIDE) { show -> epg.importAll(playlistIds, only, outOfDate) { show(SyncState.Guide(it)) } }
 
     /** The playlist in use, if there's one. */
     private suspend fun inUse(): List<Long> = listOfNotNull(settings.current().activePlaylistId.takeIf { it != 0L })

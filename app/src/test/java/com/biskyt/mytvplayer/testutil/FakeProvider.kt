@@ -81,6 +81,9 @@ class FakeProvider(val now: Long = System.currentTimeMillis()) : Dispatcher() {
     /** Runs on the server's thread before the guide is sent: a test can count or hold the guide downloads. */
     @Volatile var onGuide: () -> Unit = {}
 
+    /** Runs on the server's thread before the movie list (get_vod_streams) is sent: a test can hold it. */
+    @Volatile var onMovies: () -> Unit = {}
+
     /** A panel that serves M3U playlists but refuses Xtream logins. */
     var loginsRefused = false
 
@@ -248,6 +251,7 @@ class FakeProvider(val now: Long = System.currentTimeMillis()) : Dispatcher() {
         "get_vod_categories" -> categoryList(movieCategories)
         "get_series_categories" -> categoryList(seriesCategories)
         "get_vod_streams" -> {
+            onMovies()
             val cat = url.queryParameter("category_id")
             MockResponse().setBody(
                 movies.filter { cat == null || it.third == cat }.withIndex().joinToString(",", "[", "]") { (i, m) ->
