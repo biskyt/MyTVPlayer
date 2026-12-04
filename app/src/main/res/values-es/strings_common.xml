@@ -77,6 +77,8 @@
 
     <string name="common_something_went_wrong">Algo salió mal</string>
     <string name="common_please_wait">Espera un momento</string>
+    <string name="common_updating">Actualizando</string>
+    <string name="common_update_done">Actualizado</string>
     <string name="common_last_update_failed">Falló la última actualización</string>
 
     <string name="common_sync_channels_start">Actualizando canales…</string>

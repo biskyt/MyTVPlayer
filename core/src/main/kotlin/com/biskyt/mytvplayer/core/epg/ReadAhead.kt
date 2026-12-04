@@ -10,13 +10,14 @@ import kotlin.concurrent.thread
  * Reads [source] on a thread of its own, at most [pieces] pieces of [pieceSize] bytes ahead of the reader. Unpacking a
  * guide's file then runs on another core while the XML is read, on a TV with more than one. The pieces are used again,
  * so memory stays at about [pieces] times [pieceSize]. A failure on the thread is thrown to the reader; [close] stops
- * the thread and closes [source].
+ * the thread and closes [source]. [onThread] runs first on the thread (the app gives it an update's priority there).
  */
 class ReadAhead(
     private val source: InputStream,
     private val pieceSize: Int = 64 * 1024,
     pieces: Int = 16,
     name: String = "read-ahead",
+    private val onThread: () -> Unit = {},
 ) : InputStream() {
     private class Piece(val bytes: ByteArray, var length: Int = 0)
 
@@ -33,6 +34,7 @@ class ReadAhead(
 
     private val reader = thread(name = name, isDaemon = true) {
         try {
+            onThread()
             while (!closed) {
                 val piece = spare.poll() ?: Piece(ByteArray(pieceSize))
                 piece.length = fill(piece.bytes)

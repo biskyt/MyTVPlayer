@@ -275,7 +275,7 @@ class GuideSourcesViewModel(private val c: AppContainer) : ViewModel() {
         }
     }
 
-    // In the sync's own scope, as this one ends: the matching's progress shows in the corner (see SyncToast).
+    // In the sync's own scope, as this one ends: the matching's progress shows with the other updates (see UpdateStatus).
     override fun onCleared() {
         val moves = moves
         val dao = c.db.epg()

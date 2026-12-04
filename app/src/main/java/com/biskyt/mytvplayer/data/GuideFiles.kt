@@ -68,8 +68,8 @@ internal class GuideFiles(private val cacheDir: File) {
     fun open(sourceId: Long, onProgress: ((Int) -> Unit)? = null): InputStream {
         val file = source(sourceId)
         val raw: InputStream = file.inputStream().let { if (onProgress != null) CountingInputStream(it, file.length(), onProgress) else it }
-        // Unpacked on a thread of its own, ahead of what reads it.
-        return ReadAhead(GZIPInputStream(raw.buffered(64 * 1024), 64 * 1024), name = "guide-unpack-$sourceId")
+        // Unpacked on a thread of its own, ahead of what reads it, at an update's priority.
+        return ReadAhead(GZIPInputStream(raw.buffered(64 * 1024), 64 * 1024), name = "guide-unpack-$sourceId") { UpdatePriority.lower() }
     }
 
     /** The address, then the server's version tags (ETag, Last-Modified), of the downloaded file: to ask next time whether it changed. */

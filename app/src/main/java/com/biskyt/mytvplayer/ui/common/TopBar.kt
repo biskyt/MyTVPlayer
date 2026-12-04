@@ -19,6 +19,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
@@ -119,19 +120,36 @@ fun TopBar(selected: Tab?) {
         Clock(Modifier.padding(horizontal = BAR_PAD_H, vertical = BAR_PAD_V), BarText.current, Palette.textDim)
         BarItem({ nav.open(Screen.Search()) }) { BarIcon(AppIcons.Search, stringResource(R.string.common_search)) }
         BarItem({ nav.open(Screen.Settings) }) { BarIcon(AppIcons.Settings, stringResource(R.string.common_settings)) }
-        if (active != null) {
-            BarItem({ nav.open(Screen.Playlists) }) {
-                // On the accent fill, the initial's colours swap, so its circle still shows.
-                val focused = LocalCardFilled.current
-                val circle = if (focused) accent.onAccent else accent.color
-                val initial = if (focused) accent.color else accent.onAccent
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.bd)) {
-                    Box(Modifier.size(20.bd).clip(CircleShape).background(circle), contentAlignment = Alignment.Center) {
-                        Text(active.name.take(1).uppercase(), style = InitialText.current, color = initial)
+        if (active != null) PlaylistSwitcher(active.name) { nav.open(Screen.Playlists) }
+    }
+}
+
+/**
+ * The playlist in use, its initial in a circle, and its name: it opens the playlists. A ring around the initial shows
+ * the background updates, and with focus, a card under it shows what they do (see UpdateStatus). Focus stays here.
+ */
+@Composable
+private fun PlaylistSwitcher(name: String, onClick: () -> Unit) {
+    val accent = LocalAccent.current
+    val updates = LocalUpdateStatus.current
+    if (updates != null) DisposableEffect(updates) { onDispose { updates.focused = false } }
+    BarItem(onClick, Modifier.onFocusChanged { updates?.focused = it.hasFocus }) {
+        // On the accent fill, the initial's colours swap, so its circle still shows.
+        val focused = LocalCardFilled.current
+        val circle = if (focused) accent.onAccent else accent.color
+        val initial = if (focused) accent.color else accent.onAccent
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.bd)) {
+            UpdateRing(updates, 20.bd, circle) {
+                Box(Modifier.fillMaxSize().clip(CircleShape).background(circle), contentAlignment = Alignment.Center) {
+                    // A tick for a moment when an update ends well.
+                    if (updates?.phase == UpdatePhase.DONE) {
+                        UpdateTick(initial, 14.bd)
+                    } else {
+                        Text(name.take(1).uppercase(), style = InitialText.current, color = initial)
                     }
-                    Text(active.name, style = BarText.current, color = cardColor(Palette.textMuted), maxLines = 1)
                 }
             }
+            UpdateName(updates, name, BarText.current, cardColor(Palette.textMuted))
         }
     }
 }
@@ -200,8 +218,8 @@ private fun BarIcon(icon: ImageVector, label: String) =
  * the film and series pages' buttons are; its content takes the accent's text colour then (see [cardColor]).
  */
 @Composable
-private fun BarItem(onClick: () -> Unit, content: @Composable () -> Unit) {
-    TvCard(onClick = onClick, shape = RoundedCornerShape(50), color = Color.Transparent, fill = true) {
+private fun BarItem(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    TvCard(onClick = onClick, modifier = modifier, shape = RoundedCornerShape(50), color = Color.Transparent, fill = true) {
         Box(Modifier.padding(horizontal = BAR_PAD_H, vertical = BAR_PAD_V)) { content() }
     }
 }

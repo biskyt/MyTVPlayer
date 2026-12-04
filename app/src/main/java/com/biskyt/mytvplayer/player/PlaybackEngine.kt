@@ -2,6 +2,7 @@ package com.biskyt.mytvplayer.player
 
 import android.content.Context
 import android.os.Handler
+import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
@@ -48,6 +49,7 @@ import com.biskyt.mytvplayer.data.Settings
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.delay
 import okhttp3.OkHttpClient
 
 /**
@@ -375,6 +377,7 @@ class PlaybackEngine(
         rebufferMs: Long = if (live) REBUFFER_MS else ON_DEMAND_REBUFFER_MS,
     ) {
         stalls.newStream()
+        started(SystemClock.elapsedRealtime())
         if (downloadRate.on) downloadRate.start() // a new stream's speed, while Stream info stays open
         handler.removeCallbacks(measureReconnect)
         reconnects.clear()
@@ -574,8 +577,34 @@ class PlaybackEngine(
 
         private val open = AtomicInteger()
 
-        /** The players that are open now and not released, in this process. A guide update does less at the same time while one is. */
+        /** The players that are open now and not released, in this process. An update does less at the same time while one is. */
         val openCount: Int get() = open.get()
+
+        /** When the last stream started ([SystemClock.elapsedRealtime]); long before, when none has. */
+        @Volatile private var startedAt = Long.MIN_VALUE / 2
+
+        /** Records that a stream started at [at]: see [updatesWait]. */
+        internal fun started(at: Long) {
+            startedAt = at
+        }
+
+        /** When the last stream started, for a test to put back. */
+        internal val startedAtForTests: Long get() = startedAt
+
+        /**
+         * While a player is open, waits until [UPDATES_WAIT_MS] after its stream started: an update's downloads do not
+         * start in the first seconds of playback, when the stream needs the network most (the owner, 2026-12-04).
+         * Downloads that run already go on. [now] is [SystemClock.elapsedRealtime], and [playing] whether a player is
+         * open (tests give their own).
+         */
+        suspend fun updatesWait(now: () -> Long = SystemClock::elapsedRealtime, playing: Boolean = open.get() > 0) {
+            if (!playing) return
+            val since = now() - startedAt
+            if (since in 0 until UPDATES_WAIT_MS) delay(UPDATES_WAIT_MS - since)
+        }
+
+        /** How long after a stream starts an update's downloads wait (see [updatesWait]). */
+        const val UPDATES_WAIT_MS = 15_000L
         private const val MB = 1024 * 1024
 
         /** How often the stream is checked for a stall (see StallWatch). */

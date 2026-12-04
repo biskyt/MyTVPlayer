@@ -726,7 +726,7 @@ class EpgRepository(
         pendingImports.getOrPut(sourceId) { HashSet() } += xmlId
         if (importScheduled) return@synchronized
         importScheduled = true
-        scope.launch(Dispatchers.IO) {
+        scope.launch(Dispatchers.IO + UpdatePriority) {
             delay(REMAP_DEBOUNCE_MS)
             val work = synchronized(pendingImports) {
                 importScheduled = false

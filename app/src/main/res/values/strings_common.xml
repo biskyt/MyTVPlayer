@@ -119,9 +119,12 @@
     <!-- Status box on settings pages -->
     <string name="common_something_went_wrong">Something went wrong</string>
     <string name="common_please_wait">Please wait</string>
+    <!-- Background updates: next to the playlist's initial on a TV for a few seconds as an update starts, and on a phone's line at the bottom. Keep short -->
+    <string name="common_updating">Updating</string>
+    <string name="common_update_done">Updated</string>
     <string name="common_last_update_failed">The last update failed</string>
 
-    <!-- Background update progress, the first line of a small box in the corner of the screen. Keep short -->
+    <!-- Background update progress, on the TV's update card and the page's own status. Keep short -->
     <string name="common_sync_channels_start">Updating channels…</string>
     <string name="common_sync_vod_start">Updating movies and series…</string>
     <string name="common_sync_guide">Updating the guide…</string>
