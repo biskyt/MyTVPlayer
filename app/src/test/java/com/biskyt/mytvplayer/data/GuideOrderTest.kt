@@ -38,7 +38,7 @@ class GuideOrderTest {
         providers = c.db.epg().providerSource(pid)!!.id
         // A second guide with the same channels: channel 101 matches both, by its guide id.
         extra = c.epg.addSource("Extra", provider.url + "xmltv.php?username=me&password=secret&extra=1", pid)
-        c.epg.importAll(listOf(pid), only = extra)
+        c.epg.importAll(listOf(pid), GuideRun(only = extra))
     }
 
     @After
@@ -74,12 +74,12 @@ class GuideOrderTest {
             c.db.epg().upsertMappings(listOf(ChannelEpgMappingEntity(pid, 101, extra, "one.uk", manual = false, score = 1.0)))
         matchedByOldRules()
         app.filesDir.resolve("epg").listFiles { f -> f.name.startsWith("match-rules-") }!!.forEach { it.delete() }
-        c.epg.importAll(listOf(pid), outOfDate = true)
+        c.epg.importAll(listOf(pid), GuideRun(outOfDate = true))
         assertEquals(providers, c.guideOf(pid, 101))
         // Only once: a later update with nothing due changes nothing, also after the daily clean-up of the guides' files.
         c.epg.deleteOrphanFiles()
         matchedByOldRules()
-        c.epg.importAll(listOf(pid), outOfDate = true)
+        c.epg.importAll(listOf(pid), GuideRun(outOfDate = true))
         assertEquals(extra, c.guideOf(pid, 101))
     }
 

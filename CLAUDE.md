@@ -241,6 +241,9 @@ These are built in already. Keep them when changing the areas they cover.
       categories (`SyncManager.syncVod`), and a
       request for them that a later start covers is dropped (1.51.0): otherwise the choices that the sync brings when
       the app opens load them two times.
+    - A change of live TV categories updates only the channels, then matches new channels to the guides as last
+      downloaded and downloads only the guides that are out of date (`SyncManager.refreshChannels`, 1.51.0).
+      `SyncManager.unlessCovered` drops a request for the channels, or for movies and series, that a later update covers.
     - A new kind of choice needs a `ChoiceKinds` name, a record call where the user changes it, a branch in
       `SyncedChoices.apply`, and a seed if choices from before can exist.
 

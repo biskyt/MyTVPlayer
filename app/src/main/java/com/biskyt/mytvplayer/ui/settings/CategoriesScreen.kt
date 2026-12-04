@@ -181,8 +181,9 @@ class CategoriesViewModel(private val c: AppContainer, private val playlistId: L
     fun unhide(ch: ChannelEntity) = viewModelScope.launch { c.channels.setHidden(ch.playlistId, ch.streamId, false) }
 
     /**
-     * Downloads again what the change affects: everything on first run or for live TV, else just movies and series. The
-     * other TVs take the same choices now (when the sync between TVs is on).
+     * Downloads again what the change affects: everything on first run, else what SyncManager.refreshFor does (the
+     * channels for live TV, movies and series for theirs). The other TVs take the same choices now (when the sync between
+     * TVs is on).
      */
     fun finish(firstRun: Boolean) {
         if (changed.isNotEmpty()) c.progressSync.syncSoon()

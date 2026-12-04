@@ -114,7 +114,7 @@ class SyncManager(
         scope.launch {
             settings.activePlaylistId.drop(1).collectLatest { id ->
                 running?.takeIf { it.first != id }?.second?.cancel()
-                updateOutOfDateGuides(id)
+                updateOutOfDateGuides(id, newChannels = true)
             }
         }
     }
@@ -135,7 +135,7 @@ class SyncManager(
     suspend fun refreshAllNow() {
         inUse().forEach {
             refreshNow(it, includeGuide = false)
-            updateOutOfDateGuides(it)
+            updateOutOfDateGuides(it, newChannels = true)
         }
     }
 
@@ -181,13 +181,21 @@ class SyncManager(
 
     /** The channels, then the guide (its channels are matched to them), if [includeGuide]. */
     private suspend fun liveTv(playlistId: Long, name: String, includeGuide: Boolean): Map<Long, String> {
+        channels(playlistId, name)
+        return if (includeGuide) importGuide(listOf(playlistId)) else emptyMap()
+    }
+
+    /** The channels, recorded as a start for [refreshChannels]. */
+    private suspend fun channels(playlistId: Long, name: String) {
+        // Before the categories are read: a request made before this is covered by this update, if it ends well.
+        val turn = turns.incrementAndGet()
         measured({ part, count: Int? -> copy(channels = part.copy(channels = count)) }) {
             runPart(Part.CHANNELS) { show ->
                 show(SyncState.Channels(name, 0))
                 playlists.syncChannels(playlistId) { show(SyncState.Channels(name, it)) }
             }
         }
-        return if (includeGuide) importGuide(listOf(playlistId)) else emptyMap()
+        started.merge(playlistId to Part.CHANNELS, turn, ::maxOf)
     }
 
     /**
@@ -199,43 +207,63 @@ class SyncManager(
         inUse().firstOrNull()?.let { id -> ifInUse(id) { importGuide(listOf(id), only) } }.orEmpty()
     }
 
-    /** Updates those of [playlistId]'s guides that are out of date, if any (as [updateGuide]); none if it's not in use. */
-    suspend fun updateOutOfDateGuides(playlistId: Long): Result<Map<Long, String>> = attempt(R.string.common_guide_update_failed) {
-        ifInUse(playlistId) { importGuide(listOf(playlistId), outOfDate = true) }.orEmpty()
-    }
+    /**
+     * Updates those of [playlistId]'s guides that are out of date, if any (as [updateGuide]); none if it's not in use.
+     * With [newChannels], the channels new since the last update are matched to the guides as last downloaded too.
+     */
+    suspend fun updateOutOfDateGuides(playlistId: Long, newChannels: Boolean = false): Result<Map<Long, String>> =
+        attempt(R.string.common_guide_update_failed) {
+            ifInUse(playlistId) { importGuide(listOf(playlistId), outOfDate = true, newChannels = newChannels) }.orEmpty()
+        }
 
     /**
-     * After the ticked categories of [types] changed: everything when live TV's did, else only movies and series. With
-     * [guides] (a guide switched on), the guides that are out of date too. With [rematch] (the guides' order changed),
-     * the channels are matched to them again.
+     * After the ticked categories of [types] changed: the channels when live TV's did (see [refreshChannels]), and movies
+     * and series when theirs did. With [guides] (a guide switched on), the guides that are out of date too. With
+     * [rematch] (the guides' order changed), the channels are matched to them again.
      */
-    fun refreshFor(playlistId: Long, types: Set<String>, guides: Boolean = false, rematch: Boolean = false) {
+    fun refreshFor(playlistId: Long, types: Set<String>, guides: Boolean = false, rematch: Boolean = false): List<Job> = listOfNotNull(
         when {
-            CAT_LIVE in types -> refresh(playlistId)
+            CAT_LIVE in types -> refreshChannels(playlistId, vodToo = types.size > 1)
             types.isNotEmpty() -> refreshVod(playlistId)
-        }
-        if (guides && CAT_LIVE !in types) scope.launch { updateOutOfDateGuides(playlistId) }
-        if (rematch) scope.launch { rematchGuides(playlistId) }
-    }
+            else -> null
+        },
+        if (guides && CAT_LIVE !in types) scope.launch { updateOutOfDateGuides(playlistId) } else null,
+        if (rematch) scope.launch { rematchGuides(playlistId) } else null,
+    )
 
     /**
      * Only movies and series (after their categories change). Not when an update of them started after this request:
      * that update used the categories as they are now.
      */
-    fun refreshVod(playlistId: Long): Job {
-        val asked = vodTurns.incrementAndGet()
+    fun refreshVod(playlistId: Long): Job = unlessCovered(playlistId, Part.VOD, R.string.data_vod_failed) { syncVod(playlistId) }
+
+    /**
+     * Only the channels (after live TV's categories change), then the guide: the new channels are matched to the guides
+     * as last downloaded, and only the guides that are out of date download. Not when an update of the channels started
+     * after this request (see [refreshVod]). Movies and series update after the channels with [vodToo] (their
+     * categories changed too), or for an M3U playlist (see VodRepository.needsChannelsFirst).
+     */
+    fun refreshChannels(playlistId: Long, vodToo: Boolean = false): Job =
+        unlessCovered(playlistId, Part.CHANNELS, R.string.data_refresh_failed) {
+            val p = playlists.get(playlistId)
+            channels(playlistId, p?.name.orEmpty())
+            importGuide(listOf(playlistId), outOfDate = true, newChannels = true)
+            if (vodToo || (p != null && vod.needsChannelsFirst(p))) syncVod(playlistId)
+        }
+
+    /** [block] for [playlistId] in use, unless an update of [part] that started after this request ended well. */
+    private fun unlessCovered(playlistId: Long, part: Part, @StringRes failure: Int, block: suspend () -> Unit): Job {
+        val asked = turns.incrementAndGet()
         return scope.launch {
-            guarded(R.string.data_vod_failed) {
-                ifInUse(playlistId) { if ((vodStarted[playlistId] ?: 0) < asked) syncVod(playlistId) }
-            }
+            guarded(failure) { ifInUse(playlistId) { if ((started[playlistId to part] ?: 0) < asked) block() } }
         }
     }
 
-    /** Counts the requests for movies and series, and the starts of their updates, in one order (see [refreshVod]). */
-    private val vodTurns = AtomicLong()
+    /** Counts the requests for a part, and the starts of its updates, in one order (see [refreshVod]). */
+    private val turns = AtomicLong()
 
-    /** The turn (see [vodTurns]) when the last update of each playlist's movies and series that ended well started. */
-    private val vodStarted = ConcurrentHashMap<Long, Long>()
+    /** The turn (see [turns]) when the last update of each playlist's part that ended well started. */
+    private val started = ConcurrentHashMap<Pair<Long, Part>, Long>()
 
     /** The playlist whose work is running now, and that work: a switch to another playlist stops it. */
     @Volatile private var running: Pair<Long, Job>? = null
@@ -270,7 +298,7 @@ class SyncManager(
     private suspend fun syncVod(playlistId: Long, afterOtherTvs: Boolean = false) {
         if (afterOtherTvs) withTimeoutOrNull(OTHER_TVS_WAIT_MS) { otherTvChoices() }
         // Before the categories are read: a request made before this is covered by this update, if it ends well.
-        val turn = vodTurns.incrementAndGet()
+        val turn = turns.incrementAndGet()
         val p = playlists.get(playlistId) ?: return
         // The last count of each list read. A list that did not change is not read again, and has none.
         var read: VodCount? = null
@@ -284,22 +312,24 @@ class SyncManager(
                 }
             }
         }
-        vodStarted.merge(playlistId, turn, ::maxOf)
+        started.merge(playlistId to Part.VOD, turn, ::maxOf)
     }
 
-    private suspend fun importGuide(playlistIds: List<Long>, only: Long? = null, outOfDate: Boolean = false): Map<Long, String> {
+    private suspend fun importGuide(
+        playlistIds: List<Long>,
+        only: Long? = null,
+        outOfDate: Boolean = false,
+        newChannels: Boolean = false
+    ): Map<Long, String> {
         // The guides read; none when the update found them all up to date, which leaves the last stats as they were.
         var read: List<Long>? = null
         return measured({ part, _: Map<Long, String>? ->
             val ids = read
-            when {
-                ids != null -> copy(guide = part, guides = ids.mapNotNull { id -> epg.times.value[id]?.let { GuideStats(id, it) } })
-                part.failed -> copy(guide = part, guides = emptyList())
-                else -> this
-            }
+            // No ids: no guide update ran (or it failed before it started), so the last one's stats stay.
+            if (ids == null) this else copy(guide = part, guides = ids.mapNotNull { id -> epg.times.value[id]?.let { GuideStats(id, it) } })
         }) {
             runPart(Part.GUIDE) { show ->
-                epg.importAll(playlistIds, only, outOfDate, onRun = { read = it }) { show(SyncState.Guide(it)) }
+                epg.importAll(playlistIds, GuideRun(only, outOfDate, newChannels), onRun = { read = it }) { show(SyncState.Guide(it)) }
             }
         }
     }

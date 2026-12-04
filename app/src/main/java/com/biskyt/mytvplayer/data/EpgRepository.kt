@@ -79,6 +79,19 @@ private const val MATCH_RULES = 2
 private const val MATCH_RULES_PREFIX = "match-rules-$MATCH_RULES-"
 
 /**
+ * Which guides an update downloads. With [only], just that guide downloads again; the others are used as last
+ * downloaded. With [outOfDate], only the guides due an update download, and nothing is done if none is, except with
+ * [newChannels]: the channels new since the last update are matched to the guides as last downloaded.
+ */
+data class GuideRun(val only: Long? = null, val outOfDate: Boolean = false, val newChannels: Boolean = false)
+
+/**
+ * What a guide update's downloads found: the guides downloaded anew, and how much matching that calls for. [update] is
+ * false when only new channels are matched (see [GuideRun.newChannels]): the last update's matching time then stays.
+ */
+private class GuideDownloads(val fresh: Set<Long>, val scope: MatchScope, val update: Boolean = true)
+
+/**
  * How long the steps of a guide's last update took, in ms; null for a step that did not run. [matching] is for all of
  * the update's guides together, and [saving] is the part of [programmes] spent writing to the database.
  */
@@ -279,7 +292,7 @@ class EpgRepository(
                 matchAndLoad(
                     listOf(playlistId),
                     epg.sourcesFor(listOf(playlistId)),
-                    Downloads(emptySet(), MatchScope.ALL),
+                    GuideDownloads(emptySet(), MatchScope.ALL),
                     errors,
                     onProgress
                 )
@@ -320,25 +333,23 @@ class EpgRepository(
     /**
      * Downloads and imports the guides switched on for [playlistIds], then re-runs automatic matching for them; guides
      * no playlist uses aren't downloaded. A source that fails doesn't stop the others: returns each failed source's
-     * error, by id (also kept as its lastError). With [only], just that source is downloaded again; the others are
-     * used as last downloaded. With [outOfDate], only the guides due an update are, and nothing is done if none is.
+     * error, by id (also kept as its lastError). [run] says which guides download (see [GuideRun]).
      */
     suspend fun importAll(
         playlistIds: List<Long>,
-        only: Long? = null,
-        outOfDate: Boolean = false,
+        run: GuideRun = GuideRun(),
         /** Gets the ids of the guides that the update reads, when it does not find them all up to date. */
         onRun: (List<Long>) -> Unit = {},
         onProgress: (GuideStep) -> Unit = {}
-    ): Map<Long, String> = reading.withLock { importAllNow(playlistIds, only, outOfDate, onRun, onProgress) }
+    ): Map<Long, String> = reading.withLock { importAllNow(playlistIds, run, onRun, onProgress) }
 
     private suspend fun importAllNow(
         playlistIds: List<Long>,
-        only: Long?,
-        outOfDate: Boolean,
+        wanted: GuideRun,
         onRun: (List<Long>) -> Unit,
         onProgress: (GuideStep) -> Unit
     ): Map<Long, String> = withContext(Dispatchers.IO) {
+        val (only, outOfDate) = wanted.only to wanted.outOfDate
         val errors = HashMap<Long, String>()
         val sources = epg.sourcesFor(playlistIds)
         val due = sources.filter {
@@ -351,11 +362,22 @@ class EpgRepository(
         }
         // Once after the matching rules change, every channel is matched again (not those the user chose).
         val stale = playlistIds.filterNot { matchRulesFile(it).exists() }
-        if (outOfDate && due.isEmpty() && stale.isEmpty()) return@withContext errors
-        onRun(sources.map { it.id })
-        _times.update { all -> all - sources.map { it.id }.toSet() }
+        val update = !outOfDate || due.isNotEmpty() || stale.isNotEmpty()
+        // Without an update, only new channels are matched (see newChannels), if there are any.
+        if (!update &&
+            (!wanted.newChannels || playlistIds.all { epg.namesToMatch(it, retryFailed = false, visibleOnly = false).isEmpty() })
+        ) {
+            return@withContext errors
+        }
+        // Only for an update: without one, the last update's times stay.
+        if (update) {
+            onRun(sources.map { it.id })
+            _times.update { all -> all - sources.map { it.id }.toSet() }
+        }
         db.withTransaction { clearSwitchedOff() }
-        val downloads = downloadAll(due, errors, onProgress).let { if (stale.isEmpty()) it else Downloads(it.fresh, MatchScope.ALL) }
+        val downloads = downloadAll(due, errors, onProgress).let {
+            GuideDownloads(it.fresh, if (stale.isEmpty()) it.scope else MatchScope.ALL, update)
+        }
         matchAndLoad(playlistIds, sources, downloads, errors, onProgress)
         stale.forEach { matchRulesFile(it).apply { parentFile?.mkdirs() }.writeText("") }
         errors
@@ -372,7 +394,7 @@ class EpgRepository(
     private suspend fun matchAndLoad(
         playlistIds: List<Long>,
         sources: List<EpgSourceEntity>,
-        downloads: Downloads,
+        downloads: GuideDownloads,
         errors: MutableMap<Long, String>,
         onProgress: (GuideStep) -> Unit
     ) {
@@ -383,7 +405,7 @@ class EpgRepository(
             .associate { it.id to epg.mappedXmlIds(it.id).toHashSet() }
         onProgress(GuideStep.Matching())
         val matchingMs = measureTimeMillis { playlistIds.forEach { autoMatch(it, downloads.scope, onProgress) } }
-        sources.forEach { s -> time(s.id) { it.copy(matching = matchingMs) } }
+        if (downloads.update) sources.forEach { s -> time(s.id) { it.copy(matching = matchingMs) } }
         releaseMatcher()
         val late = HashMap<Long, List<EpgChannelEntity>>()
         for (s in sources) {
@@ -407,9 +429,6 @@ class EpgRepository(
         return now - s.lastImportAt > REREAD_AFTER_MS && stored - now < SHORT_AHEAD_MS
     }
 
-    /** What [downloadAll] found: the sources downloaded anew, and how much matching that calls for. */
-    private class Downloads(val fresh: Set<Long>, val scope: MatchScope)
-
     /**
      * Downloads [sources] and reads their channels, adding each failure to [errors]. Guides download at the same time,
      * at most [PARALLEL_DOWNLOADS]: a guide server often sends more slowly than the TV can receive. A guide that fails to
@@ -420,7 +439,7 @@ class EpgRepository(
         sources: List<EpgSourceEntity>,
         errors: MutableMap<Long, String>,
         onProgress: (GuideStep) -> Unit
-    ): Downloads {
+    ): GuideDownloads {
         val slots = Semaphore(PARALLEL_DOWNLOADS)
         val channelReads = Mutex()
         val progress = RunningParts<Long, GuideStep>(GuideStep::Together, onShow = onProgress)
@@ -453,7 +472,7 @@ class EpgRepository(
             guideChanged -> MatchScope.RETRY
             else -> MatchScope.NEW
         }
-        return Downloads(fresh, scope)
+        return GuideDownloads(fresh, scope)
     }
 
     /** All of a source's programmes are read if it was just downloaded, or those stored are running short. */

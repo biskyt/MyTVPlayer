@@ -5,6 +5,7 @@ English, one bullet of one sentence per change.
 
 ## 1.51.0
 - Movies and series no longer load two times when the app opens with the sync between TVs on.
+- A change of live TV categories, on this TV or another, updates only the channels.
 - With frame-rate matching on, a film or episode that changes the screen's rate no longer starts paused.
 - Misc settings has a new Last update page.
 - An update downloads at most three lists or guides at the same time from one server.
