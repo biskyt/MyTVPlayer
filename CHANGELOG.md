@@ -3,6 +3,10 @@
 Each version's section becomes its GitHub release notes, so it is written for the people using the app: plain
 English, one bullet of one sentence per change.
 
+## 1.53.1
+- On a phone, the update details no longer open again by themselves after a video.
+- An update no longer waits for a video that has already closed.
+
 ## 1.53.0
 - On a TV, a ring around the playlist's initial in the top bar shows the background updates, in place of the box in the corner.
 - On a TV, the update's details show under the playlist's name while it has focus.

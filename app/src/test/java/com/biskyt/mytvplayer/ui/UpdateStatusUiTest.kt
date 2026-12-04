@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsActions
@@ -144,23 +145,21 @@ class UpdateStatusUiTest {
     @Test
     fun `the switcher's width is the same with its name and with Updating`() {
         val status = UpdateStatus(playing = { false })
+        val updates = MutableStateFlow<SyncState>(SyncState.Idle)
         compose.setContent {
             MyTvTheme {
-                UpdateName(
-                    status,
-                    "My TV",
-                    androidx.tv.material3.MaterialTheme.typography.bodyMedium,
-                    androidx.compose.ui.graphics.Color.White
-                )
+                LaunchedEffect(status) { status.follow(updates) }
+                UpdateName(status, "My TV", MaterialTheme.typography.bodyMedium, Color.White)
             }
         }
+        compose.waitForText("My TV")
         val width = { compose.onRoot().fetchSemanticsNode().size.width }
         val before = width()
-        compose.runOnUiThread { status.show(SyncState.Channels("Home TV", 0)) }
-        compose.waitForIdle()
+        updates.value = SyncState.Channels("Home TV", 0)
+        compose.waitForText("Updating")
+        assertTrue(status.flash)
+        assertFalse(shown("My TV"))
         assertEquals(before, width())
-        assertTrue(shown("My TV"))
-        assertFalse(shown("Updating"))
     }
 
     @Test
@@ -203,6 +202,16 @@ class UpdateStatusUiTest {
         compose.waitForIdle()
         assertFalse(shown("Channels"))
         assertFalse(shown("Updating"))
+    }
+
+    @Test
+    fun `on a phone, a sheet left open closes for playback and does not open again after it`() {
+        val status = UpdateStatus(playing = { false })
+        status.show(guides)
+        status.sheetOpen = true
+        show(status, Navigator(Screen.Player(1, 101, ChannelFilter.All)), form = FormFactor.PHONE)
+        compose.waitForIdle()
+        assertFalse(status.sheetOpen)
     }
 
     @Test

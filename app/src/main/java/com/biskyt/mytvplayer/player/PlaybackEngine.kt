@@ -594,14 +594,20 @@ class PlaybackEngine(
         /**
          * While a player is open, waits until [UPDATES_WAIT_MS] after its stream started: an update's downloads do not
          * start in the first seconds of playback, when the stream needs the network most (the owner, 2026-12-04).
-         * Downloads that run already go on. [now] is [SystemClock.elapsedRealtime], and [playing] whether a player is
-         * open (tests give their own).
+         * Downloads that run already go on. It checks each second whether a player is still open: the wait ends when
+         * the player closes. [now] is [SystemClock.elapsedRealtime], and [playing] whether a player is open (tests give
+         * their own).
          */
-        suspend fun updatesWait(now: () -> Long = SystemClock::elapsedRealtime, playing: Boolean = open.get() > 0) {
-            if (!playing) return
-            val since = now() - startedAt
-            if (since in 0 until UPDATES_WAIT_MS) delay(UPDATES_WAIT_MS - since)
+        suspend fun updatesWait(now: () -> Long = SystemClock::elapsedRealtime, playing: () -> Boolean = { open.get() > 0 }) {
+            while (playing()) {
+                val since = now() - startedAt
+                if (since !in 0 until UPDATES_WAIT_MS) return
+                delay(minOf(UPDATES_WAIT_MS - since, WAIT_CHECK_MS))
+            }
         }
+
+        /** How often [updatesWait] checks whether a player is still open. */
+        private const val WAIT_CHECK_MS = 1_000L
 
         /** How long after a stream starts an update's downloads wait (see [updatesWait]). */
         const val UPDATES_WAIT_MS = 15_000L
