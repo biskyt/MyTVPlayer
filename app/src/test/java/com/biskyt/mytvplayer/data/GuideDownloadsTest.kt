@@ -56,9 +56,12 @@ class GuideDownloadsTest {
             if (i > 0) c.epg.addSource("Guide $i", s.guideUrl(i), id)
         }
 
-        c.epg.importAll(listOf(id))
+        val steps = mutableListOf<GuideStep>()
+        c.epg.importAll(listOf(id)) { synchronized(steps) { steps += it } }
 
         assertEquals(3, most.get())
+        // The progress shows the step of each guide that downloads now.
+        assertEquals("guides shown together", 3, steps.filterIsInstance<GuideStep.Together>().maxOfOrNull { it.steps.size })
         val sources = c.db.epg().sourcesFor(listOf(id))
         assertEquals(4, sources.size)
         assertEquals("every guide read", listOf(true, true, true, true), sources.map { it.lastError == null && it.channelCount > 0 })

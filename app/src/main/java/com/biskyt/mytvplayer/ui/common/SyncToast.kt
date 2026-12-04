@@ -34,8 +34,16 @@ import com.biskyt.mytvplayer.ui.theme.Palette
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 
-/** What a background update is doing, in words: what it is, the step it's on, and how far along that is (when known). */
-data class SyncText(val title: String, val detail: String?, val fraction: Float? = null, val failed: Boolean = false)
+/** What a background update is doing, in words: what it is, and each step that it is on (several when guides download together). */
+data class SyncText(val title: String, val steps: List<SyncStep>, val failed: Boolean = false) {
+    constructor(title: String, detail: String?, failed: Boolean = false) : this(title, listOfNotNull(detail?.let { SyncStep(it) }), failed)
+
+    /** The steps in words, one on each line (null: none). */
+    val detail: String? get() = steps.joinToString("\n") { it.text }.ifEmpty { null }
+}
+
+/** A step in words, and how far along it is (when known). */
+data class SyncStep(val text: String, val fraction: Float? = null)
 
 /** [state] in words, null when idle. */
 fun syncText(state: SyncState): SyncText? = when (state) {
@@ -46,7 +54,7 @@ fun syncText(state: SyncState): SyncText? = when (state) {
         appString(R.string.common_sync_vod_start),
         loaded(state.playlist, state.loaded, R.string.common_sync_vod_loaded)
     )
-    is SyncState.Guide -> SyncText(appString(R.string.common_sync_guide), state.step.text(), state.step.fraction)
+    is SyncState.Guide -> SyncText(appString(R.string.common_sync_guide), state.step.steps())
     is SyncState.Failed -> SyncText(appString(R.string.common_last_update_failed), state.message, failed = true)
 }
 
@@ -56,7 +64,13 @@ private fun loaded(playlist: String, count: Int, @StringRes counted: Int) = when
     else -> playlist.ifBlank { null }
 }
 
+private fun GuideStep.steps(): List<SyncStep> = when (this) {
+    is GuideStep.Together -> steps.flatMap { it.steps() }
+    else -> listOf(SyncStep(text(), fraction))
+}
+
 private fun GuideStep.text(): String = when (this) {
+    is GuideStep.Together -> steps.joinToString("\n") { it.text() }
     is GuideStep.Downloading -> appString(R.string.data_downloading, guide)
     is GuideStep.Reading -> appString(R.string.data_reading, guide)
     is GuideStep.Matching -> when (total) {
@@ -97,7 +111,9 @@ fun SyncToast(nav: Navigator, modifier: Modifier = Modifier, updates: StateFlow<
             .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
         Text(text.title, style = MaterialTheme.typography.titleSmall, color = colour, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        text.detail?.let { Muted(it) }
-        text.fraction?.let { ProgressLine(it, Modifier.padding(top = 8.dp), height = 4.dp) }
+        text.steps.forEachIndexed { i, step ->
+            Muted(step.text, Modifier.padding(top = if (i > 0) 8.dp else 0.dp))
+            step.fraction?.let { ProgressLine(it, Modifier.padding(top = 8.dp), height = 4.dp) }
+        }
     }
 }

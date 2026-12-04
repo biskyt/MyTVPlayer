@@ -3,6 +3,9 @@
 Each version's section becomes its GitHub release notes, so it is written for the people using the app: plain
 English, one bullet of one sentence per change.
 
+## 1.49.3
+- The update message shows each guide that downloads at the same time.
+
 ## 1.49.2
 - Guides that go through a proxy also download at the same time.
 

@@ -110,7 +110,8 @@ fun StatusPanel(status: WorkStatus?) {
         Box(Modifier.width(6.dp).fillMaxHeight().background(colour))
         Column(Modifier.padding(horizontal = 20.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(if (shown.working) "${shown.title}…" else shown.title, style = MaterialTheme.typography.titleMedium, color = colour)
-            shown.detail?.let { Text(it, style = MaterialTheme.typography.bodyLarge, maxLines = 3, overflow = TextOverflow.Ellipsis) }
+            // Up to 4 lines: the update and the step of each guide that downloads at the same time (at most 3).
+            shown.detail?.let { Text(it, style = MaterialTheme.typography.bodyLarge, maxLines = 4, overflow = TextOverflow.Ellipsis) }
         }
     }
 }

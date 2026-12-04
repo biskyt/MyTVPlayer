@@ -46,6 +46,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
@@ -416,13 +417,13 @@ class EpgRepository(
     ): Downloads {
         val slots = Semaphore(PARALLEL_DOWNLOADS)
         val channelReads = Mutex()
-        val lead = LeadProgress(onProgress)
+        val progress = RunningProgress(onProgress)
         // The proxy of each guide: a provider's guide goes through its playlist's proxy, if it has one.
         val proxyOf = sources.associate { s -> s.id to s.playlistId?.let { db.playlists().get(it) }?.proxy }
         val results = coroutineScope {
             downloadGroups(sources).map { group ->
                 async {
-                    group.map { s -> s to slots.withPermit { lead.run(s.id) { load(s, proxyOf[s.id], channelReads, it) } } }
+                    group.map { s -> s to slots.withPermit { progress.run(s.id) { load(s, proxyOf[s.id], channelReads, it) } } }
                 }
             }.awaitAll().flatten()
         }
@@ -447,10 +448,10 @@ class EpgRepository(
     }
 
     /**
-     * Shows the steps of one guide at a time while several download: the first of those still running. When it ends, the
-     * last step of the next one shows. Otherwise the message would change between the guides many times a second.
+     * Shows the last step of each guide that downloads now: the step alone when one runs, or all of them
+     * ([GuideStep.Together]) when several run at the same time.
      */
-    private class LeadProgress(private val onProgress: (GuideStep) -> Unit) {
+    private class RunningProgress(private val onProgress: (GuideStep) -> Unit) {
         /** The last step of each guide running, in the order they started. */
         private val running = LinkedHashMap<Long, GuideStep?>()
 
@@ -460,15 +461,25 @@ class EpgRepository(
                 return block { step ->
                     synchronized(running) {
                         running[id] = step
-                        if (running.keys.first() == id) onProgress(step)
+                        show()
                     }
                 }
             } finally {
+                // Cancelled (for example, another playlist chosen): the update has stopped, so it shows nothing more.
+                val shows = currentCoroutineContext().isActive
                 synchronized(running) {
-                    val wasLead = running.keys.first() == id
                     running -= id
-                    if (wasLead) running.values.firstOrNull()?.let(onProgress)
+                    if (shows) show()
                 }
+            }
+        }
+
+        private fun show() {
+            val steps = running.values.filterNotNull()
+            when (steps.size) {
+                0 -> Unit
+                1 -> onProgress(steps.single())
+                else -> onProgress(GuideStep.Together(steps))
             }
         }
     }
@@ -547,8 +558,9 @@ class EpgRepository(
             val downloaded = System.currentTimeMillis()
             time(s.id) { it.copy(download = downloaded - started) }
             if (tags == null) return@runCatching null
+            // Shown while it waits for another guide's read too: otherwise its full download bar looks stuck.
+            onProgress(GuideStep.Reading(s.name))
             channelReads.withLock {
-                onProgress(GuideStep.Reading(s.name))
                 val read = System.currentTimeMillis()
                 // The tags only once the file has read well: a bad copy is fetched again next time, not kept as unchanged.
                 importChannels(s).also {
