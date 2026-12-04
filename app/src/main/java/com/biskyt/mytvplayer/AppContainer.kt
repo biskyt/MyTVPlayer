@@ -59,6 +59,7 @@ import com.biskyt.mytvplayer.data.SyncAccount
 import com.biskyt.mytvplayer.data.SyncManager
 import com.biskyt.mytvplayer.data.SyncedChoices
 import com.biskyt.mytvplayer.data.TmdbRepository
+import com.biskyt.mytvplayer.data.UpdatesTogether
 import com.biskyt.mytvplayer.data.VodRepository
 import com.biskyt.mytvplayer.data.VpnMonitor
 import com.biskyt.mytvplayer.data.dataStore
@@ -187,7 +188,7 @@ class AppContainer(context: Context, launcherWriter: LauncherWriter = TvLauncher
         epg.programmes(p.id, listOf(ch.streamId), from, to, details = false)[ch.streamId].orEmpty()
             .map { CatchupProgramme(it.startMs, it.stopMs, it.title, it.description, hasArchive = true) }
     })
-    val sync: SyncManager = SyncManager(appScope, playlists, vod, epg, settings)
+    val sync: SyncManager = SyncManager(appScope, playlists, vod, epg, settings) { UpdatesTogether.allowed(appContext) }
     val vpn = VpnMonitor(context, appScope)
 
     /** Whether the active playlist's proxy works: checked only while it shows (setting "Warn if the proxy is not working"). */

@@ -46,7 +46,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
@@ -417,7 +416,7 @@ class EpgRepository(
     ): Downloads {
         val slots = Semaphore(PARALLEL_DOWNLOADS)
         val channelReads = Mutex()
-        val progress = RunningProgress(onProgress)
+        val progress = RunningParts<Long, GuideStep>(GuideStep::Together, onShow = onProgress)
         // The proxy of each guide: a provider's guide goes through its playlist's proxy, if it has one.
         val proxyOf = sources.associate { s -> s.id to s.playlistId?.let { db.playlists().get(it) }?.proxy }
         val results = coroutineScope {
@@ -445,43 +444,6 @@ class EpgRepository(
             else -> MatchScope.NEW
         }
         return Downloads(fresh, scope)
-    }
-
-    /**
-     * Shows the last step of each guide that downloads now: the step alone when one runs, or all of them
-     * ([GuideStep.Together]) when several run at the same time.
-     */
-    private class RunningProgress(private val onProgress: (GuideStep) -> Unit) {
-        /** The last step of each guide running, in the order they started. */
-        private val running = LinkedHashMap<Long, GuideStep?>()
-
-        suspend fun <T> run(id: Long, block: suspend ((GuideStep) -> Unit) -> T): T {
-            synchronized(running) { running[id] = null }
-            try {
-                return block { step ->
-                    synchronized(running) {
-                        running[id] = step
-                        show()
-                    }
-                }
-            } finally {
-                // Cancelled (for example, another playlist chosen): the update has stopped, so it shows nothing more.
-                val shows = currentCoroutineContext().isActive
-                synchronized(running) {
-                    running -= id
-                    if (shows) show()
-                }
-            }
-        }
-
-        private fun show() {
-            val steps = running.values.filterNotNull()
-            when (steps.size) {
-                0 -> Unit
-                1 -> onProgress(steps.single())
-                else -> onProgress(GuideStep.Together(steps))
-            }
-        }
     }
 
     /** All of a source's programmes are read if it was just downloaded, or those stored are running short. */

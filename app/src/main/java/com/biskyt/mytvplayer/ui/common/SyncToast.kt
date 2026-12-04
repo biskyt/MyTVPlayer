@@ -1,6 +1,5 @@
 package com.biskyt.mytvplayer.ui.common
 
-import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Column
@@ -27,6 +26,7 @@ import com.biskyt.mytvplayer.appString
 import com.biskyt.mytvplayer.container
 import com.biskyt.mytvplayer.data.GuideStep
 import com.biskyt.mytvplayer.data.SyncState
+import com.biskyt.mytvplayer.data.VodCount
 import com.biskyt.mytvplayer.ui.Navigator
 import com.biskyt.mytvplayer.ui.isPlayback
 import com.biskyt.mytvplayer.ui.theme.LocalAccent
@@ -45,23 +45,38 @@ data class SyncText(val title: String, val steps: List<SyncStep>, val failed: Bo
 /** A step in words, and how far along it is (when known). */
 data class SyncStep(val text: String, val fraction: Float? = null)
 
-/** [state] in words, null when idle. */
-fun syncText(state: SyncState): SyncText? = when (state) {
-    SyncState.Idle -> null
+/** [state] in words: one for each update that runs now (several run at the same time), none when idle. */
+fun syncTexts(state: SyncState): List<SyncText> = when (state) {
+    is SyncState.Together -> state.parts.mapNotNull(::syncText)
+    else -> listOfNotNull(syncText(state))
+}
+
+/** [state] in words, null when idle. Several at the same time: see [syncTexts]. */
+internal fun syncText(state: SyncState): SyncText? = when (state) {
+    SyncState.Idle, is SyncState.Together -> null
     is SyncState.Channels ->
-        SyncText(appString(R.string.common_sync_channels_start), loaded(state.playlist, state.loaded, R.string.common_sync_channels_loaded))
-    is SyncState.Vod -> SyncText(
-        appString(R.string.common_sync_vod_start),
-        loaded(state.playlist, state.loaded, R.string.common_sync_vod_loaded)
-    )
+        SyncText(appString(R.string.common_sync_channels_start), channelsLoaded(state.playlist, state.loaded))
+    is SyncState.Vod -> SyncText(appString(R.string.common_sync_vod_start), vodSteps(state))
     is SyncState.Guide -> SyncText(appString(R.string.common_sync_guide), state.step.steps())
     is SyncState.Failed -> SyncText(appString(R.string.common_last_update_failed), state.message, failed = true)
 }
 
-/** The playlist being updated, and how much of it ([count], with [counted]: "%1$s: %2$s loaded") has loaded. */
-private fun loaded(playlist: String, count: Int, @StringRes counted: Int) = when {
-    count > 0 -> appString(counted, playlist, formatCount(count))
+/** The playlist being updated, and how many of its channels ([count]) have loaded. */
+private fun channelsLoaded(playlist: String, count: Int) = when {
+    count > 0 -> appString(R.string.common_sync_channels_loaded, playlist, formatCount(count))
     else -> playlist.ifBlank { null }
+}
+
+/**
+ * The movies and the series loaded so far, each on its own line (they load at the same time). A kind with none loaded
+ * yet has no line. Before any loads: the playlist.
+ */
+private fun vodSteps(state: SyncState.Vod): List<SyncStep> = when (state.loaded) {
+    VodCount() -> listOfNotNull(state.playlist.ifBlank { null }?.let(::SyncStep))
+    else -> listOfNotNull(
+        state.loaded.movies.takeIf { it > 0 }?.let { SyncStep(appString(R.string.common_sync_movies_loaded, formatCount(it))) },
+        state.loaded.series.takeIf { it > 0 }?.let { SyncStep(appString(R.string.common_sync_series_loaded, formatCount(it))) }
+    )
 }
 
 private fun GuideStep.steps(): List<SyncStep> = when (this) {
@@ -102,18 +117,29 @@ fun SyncToast(nav: Navigator, modifier: Modifier = Modifier, updates: StateFlow<
         }
     }
     if (state === shownFailure || nav.current.screen.isPlayback) return
-    val text = syncText(state) ?: return
-    val colour = if (text.failed) Palette.danger else LocalAccent.current.color
+    // Not remembered: the words follow the language shown now.
+    val texts = syncTexts(state).ifEmpty { return }
+    // A failure is alone: it ends the update.
+    val colour = if (texts.first().failed) Palette.danger else LocalAccent.current.color
     val shape = RoundedCornerShape(14.dp)
     Column(
         // Clear of a phone's navigation bar: the screen around it keeps clear of it (see AppRoot).
         modifier.widthIn(max = 380.dp).fillMaxWidth().clip(shape).background(Palette.surfaceHigh).border(2.dp, colour, shape)
             .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
-        Text(text.title, style = MaterialTheme.typography.titleSmall, color = colour, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        text.steps.forEachIndexed { i, step ->
-            Muted(step.text, Modifier.padding(top = if (i > 0) 8.dp else 0.dp))
-            step.fraction?.let { ProgressLine(it, Modifier.padding(top = 8.dp), height = 4.dp) }
+        texts.forEachIndexed { t, text ->
+            Text(
+                text.title,
+                Modifier.padding(top = if (t > 0) 12.dp else 0.dp),
+                style = MaterialTheme.typography.titleSmall,
+                color = colour,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            text.steps.forEachIndexed { i, step ->
+                Muted(step.text, Modifier.padding(top = if (i > 0) 8.dp else 0.dp))
+                step.fraction?.let { ProgressLine(it, Modifier.padding(top = 8.dp), height = 4.dp) }
+            }
         }
     }
 }

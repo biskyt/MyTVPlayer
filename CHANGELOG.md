@@ -3,6 +3,11 @@
 Each version's section becomes its GitHub release notes, so it is written for the people using the app: plain
 English, one bullet of one sentence per change.
 
+## 1.50.0
+- Movies and series update at the same time as the channels on a device with enough cores and memory.
+- The update message shows each update that runs at the same time.
+- The update message counts movies and series separately.
+
 ## 1.49.3
 - The update message shows each guide that downloads at the same time.
 

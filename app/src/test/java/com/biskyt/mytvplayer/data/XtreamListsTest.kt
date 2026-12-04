@@ -203,7 +203,7 @@ class XtreamListsTest {
     fun `a refresh that reads no list of films and series reports their stored count`() = runBlocking {
         val id = refreshed()
         var progress = 0
-        vod.sync(playlists.get(id)!!) { progress = it }
+        vod.sync(playlists.get(id)!!) { progress = it.movies + it.series }
         assertEquals(db.vod().titleCount(id), progress)
         assertTrue(progress > 0)
     }

@@ -46,7 +46,7 @@ internal class M3uVod(private val db: AppDatabase, private val playlists: Playli
     suspend fun episodeUrl(playlistId: Long, episodeId: Long): String =
         vod.episode(playlistId, episodeId)?.streamUrl ?: throw IOException(appString(R.string.data_episode_gone))
 
-    suspend fun sync(p: PlaylistEntity, onProgress: (Int) -> Unit) {
+    suspend fun sync(p: PlaylistEntity, onProgress: (VodCount) -> Unit) {
         val movies = p.moviesUrl?.trim().orEmpty()
         val series = p.seriesUrl?.trim().orEmpty()
         val urls = listOf(movies, series).filter { it.isNotEmpty() }.distinct()
@@ -111,10 +111,10 @@ internal class M3uVod(private val db: AppDatabase, private val playlists: Playli
         feeds: List<Feed>,
         movieCats: Set<String>,
         seriesCats: Set<String>,
-        onProgress: (Int) -> Unit
+        onProgress: (VodCount) -> Unit
     ) {
-        val movies = db.movieRows(playlistId, onProgress)
-        val series = db.seriesRows(playlistId) { onProgress(movies.count + it) }
+        val movies = db.movieRows(playlistId) { onProgress(VodCount(movies = it)) }
+        val series = db.seriesRows(playlistId) { onProgress(VodCount(movies.count, it)) }
         val episodes = db.episodeRows(playlistId)
         // Ids come from names, like M3U channels', so favourites and progress survive providers rewriting addresses.
         val ids = HashSet<Long>()
