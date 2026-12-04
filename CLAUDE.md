@@ -234,6 +234,13 @@ These are built in already. Keep them when changing the areas they cover.
 - **Subtitles** default to forced subtitles only, in the system language. Settings choose the default language or
   turn subtitles off.
 - **Back stops playback.** There's no picture-in-picture.
+- **Skip forward in paused live TV** (1.54.0, the owner, 2026-12-04):
+  - `PlaybackEngine.behindLiveMs` measures how far the picture is behind live. For HLS, it uses the live point. For
+    MPEG-TS, it uses `LiveLag`: the time since the stream was first ready, less the video time played.
+  - Less than 15 s behind counts as live, because an HLS live point moves only once per segment.
+  - Without catch-up, ▶ behind live goes back to live: HLS seeks to the live point, MPEG-TS opens the stream again.
+  - With catch-up, ◀ ▶ start from where the picture is. ▶ to a point in catch-up's newest minutes goes live, and a
+    point before them plays catch-up. "Live" shows when it goes live.
 - **Text fields are built for a TV remote:**
   - Server addresses get no autocorrect or capitals.
   - Passwords are shown, not hidden.

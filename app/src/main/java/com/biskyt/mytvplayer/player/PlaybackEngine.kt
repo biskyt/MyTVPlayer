@@ -13,6 +13,7 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.ParserException
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
@@ -225,6 +226,36 @@ class PlaybackEngine(
     /** The position where the reopened stream was first ready (null: not yet), for [measureReconnect]. */
     private var readyPosition: Long? = null
 
+    /** How far a live stream that cannot seek is behind live (see [behindLiveMs]). Internal: tests set it. */
+    internal val liveLag = LiveLag()
+    private val window = Timeline.Window()
+
+    /**
+     * How far live TV's picture is behind live, after a pause or a wait for data: for a stream that can seek (HLS),
+     * from its live point; for one that cannot (MPEG-TS), measured by [liveLag].
+     */
+    fun behindLiveMs(): Long {
+        if (player.isCurrentMediaItemLive) {
+            player.currentTimeline.getWindow(player.currentMediaItemIndex, window)
+            if (window.defaultPositionMs != C.TIME_UNSET) return (window.defaultPositionMs - player.currentPosition).coerceAtLeast(0)
+        }
+        return liveLag.ms(SystemClock.elapsedRealtime(), player.currentPosition)
+    }
+
+    /**
+     * Back to live and playing: the live point of a stream that can seek; one that cannot opens again, as it does not
+     * keep the video that it skips.
+     */
+    fun goLive() {
+        if (player.isCurrentMediaItemSeekable) {
+            player.seekToDefaultPosition()
+        } else {
+            player.stop() // prepare() does nothing to a stream that is open
+            reopen()
+        }
+        player.play()
+    }
+
     /**
      * Whether the streams are live TV (catch-up too): once one has played, waiting [REBUFFER_MS] with no data is a stall.
      * A film or an episode waits [ON_DEMAND_REBUFFER_MS], also after a seek: a server's disk that sleeps can take a few
@@ -317,6 +348,7 @@ class PlaybackEngine(
                 if (state == Player.STATE_READY) {
                     started = true
                     if (readyPosition == null) readyPosition = player.currentPosition
+                    liveLag.ready(SystemClock.elapsedRealtime(), player.currentPosition)
                 }
                 keepChecking()
             }
@@ -350,6 +382,7 @@ class PlaybackEngine(
         } else {
             reconnects.forgetFailure()
         }
+        liveLag.opened()
         player.prepare()
     }
 
@@ -410,6 +443,7 @@ class PlaybackEngine(
 
     /** Sets and prepares [item]; false (and [onUnsupported]) when the player can't handle its type. */
     private fun start(item: MediaItem): Boolean = try {
+        liveLag.opened()
         player.setMediaItem(item)
         player.prepare()
         true

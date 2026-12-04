@@ -1,5 +1,6 @@
 package com.biskyt.mytvplayer.ui
 
+import android.os.SystemClock
 import androidx.compose.runtime.remember
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ApplicationProvider
@@ -107,6 +108,52 @@ class CatchupSwitchUiTest {
         compose.waitForText("Skipping isn't available here")
         assertEquals(null, vm.scrubMs)
         assertTrue(navigator.current.screen is Screen.Player)
+    }
+
+    /** The picture is [ms] behind live, as after a pause (the stream in these tests never plays). */
+    private fun behindBy(ms: Long) = compose.runOnUiThread { vm.engine!!.liveLag.ready(SystemClock.elapsedRealtime() - ms, 0) }
+
+    @Test
+    fun `forward after a long pause, with catch-up, plays catch-up from where the picture was`() {
+        play(101)
+        behindBy(10 * 60_000L)
+        val pressed = System.currentTimeMillis()
+        press(RemoteKey.FAST_FORWARD)
+        // From where the picture is, 30 s on: nearly 9.5 minutes back.
+        val target = vm.scrubMs!!
+        assertEquals((pressed - 10 * 60_000L + 30_000L).toDouble(), target.toDouble(), 5_000.0)
+        compose.waitAdvancingClock(stepMs = 100) { navigator.current.screen is Screen.CatchupPlayer }
+        assertEquals(target, (navigator.current.screen as Screen.CatchupPlayer).startMs)
+    }
+
+    @Test
+    fun `forward after a short pause, with catch-up, goes back to live`() {
+        play(101)
+        behindBy(60_000L)
+        press(RemoteKey.FAST_FORWARD)
+        compose.waitAdvancingClock(stepMs = 100) { vm.message == "Live" }
+        assertTrue(navigator.current.screen is Screen.Player)
+        assertEquals(0L, vm.engine!!.liveLag.ms(SystemClock.elapsedRealtime(), 0))
+    }
+
+    @Test
+    fun `forward after a pause, without catch-up, goes back to live`() {
+        play(102)
+        behindBy(60_000L)
+        press(RemoteKey.FAST_FORWARD)
+        compose.waitAdvancingClock { vm.message == "Live" }
+        assertTrue(navigator.current.screen is Screen.Player)
+        // Live now: forward again has nothing ahead.
+        press(RemoteKey.FAST_FORWARD)
+        compose.waitForText("Skipping isn't available here")
+    }
+
+    @Test
+    fun `back after a pause, without catch-up, still says it cannot skip`() {
+        play(102)
+        behindBy(60_000L)
+        press(RemoteKey.REWIND)
+        compose.waitForText("Skipping isn't available here")
     }
 
     @Test

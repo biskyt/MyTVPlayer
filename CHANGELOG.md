@@ -3,6 +3,10 @@
 Each version's section becomes its GitHub release notes, so it is written for the people using the app: plain
 English, one bullet of one sentence per change.
 
+## 1.54.0
+- After a pause in live TV, skip forward goes back to live.
+- On a channel with catch-up, skipping after a pause starts from where the picture is, not from now.
+
 ## 1.53.2
 - The update progress now goes around the whole playlist name in the top bar.
 - The count of films and series during an update is no longer sometimes too low at the end.

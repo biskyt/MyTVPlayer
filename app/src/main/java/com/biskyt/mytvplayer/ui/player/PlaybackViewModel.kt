@@ -362,6 +362,16 @@ abstract class PlaybackViewModel(protected val c: AppContainer, private val appC
         hasPlayed = false
     }
 
+    /** Back to live TV's live point (see PlaybackEngine.goLive), and says so. A retry that waits is not needed then. */
+    protected fun goLive() {
+        val engine = engine ?: return
+        cancelScrub()
+        cancelRetry()
+        error = null
+        engine.goLive()
+        flash(appString(R.string.player_live))
+    }
+
     private fun playedSinceFailure() = playedMs + if (playingSince > 0) SystemClock.elapsedRealtime() - playingSince else 0
 
     protected open fun onPlayingChanged(playing: Boolean) = Unit

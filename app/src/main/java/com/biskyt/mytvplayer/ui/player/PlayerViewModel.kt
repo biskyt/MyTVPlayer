@@ -33,30 +33,39 @@ class PlayerViewModel(c: AppContainer, appContext: Context, private val screen: 
 
     /**
      * Live TV with catch-up is catch-up at the present (the owner, 2026-11-23): ◀ ▶ move along the play bar, as in
-     * catch-up, from the channel's oldest catch-up to now. Live streams cannot skip themselves: once the button rests,
-     * a moment in the past switches to catch-up (see [playFrom]). Without catch-up, as any stream.
+     * catch-up, from the channel's oldest catch-up to now, starting where the picture is (behind now after a pause,
+     * the owner, 2026-12-04). Live streams cannot skip themselves: once the button rests, a moment in the past switches
+     * to catch-up, or goes back to live (see [playFrom]). Without catch-up, as any stream.
      */
     override fun scrubBounds(): Pair<LongRange, Long>? {
         val ch = channel ?: return null
         if (ch.archiveDays <= 0) return super.scrubBounds()
         if (next != null) return null // switching already
         val now = System.currentTimeMillis()
-        return now - ch.archiveDays * CatchupRepository.DAY_MS..now to now
+        return now - ch.archiveDays * CatchupRepository.DAY_MS..now to now - behind()
     }
 
     /**
-     * Back from now: catch-up from there. At least [CatchupPlayerViewModel.LIVE_MARGIN_MS] back, with a little more, or
-     * catch-up would go straight back to live (its archive has not got the last minutes yet). Forward from now: stays live.
+     * Back: catch-up from there. At least [CatchupPlayerViewModel.LIVE_MARGIN_MS] back, with a little more, or catch-up
+     * would go straight back to live (its archive has not got the last minutes yet). Forward from a picture behind
+     * live: catch-up from there, or live if that is in those last minutes. Forward from live: stays live.
      */
     override fun playFrom(ms: Long) {
         val ch = channel ?: return
         if (ch.archiveDays <= 0) return super.playFrom(ms)
         val now = System.currentTimeMillis()
-        if (ms < now) {
-            val start = minOf(ms, now - CatchupPlayerViewModel.LIVE_MARGIN_MS - NEWEST_MARGIN_MS)
-            goTo(catchupScreen(ch.streamId, start, switched = true))
+        val newest = now - CatchupPlayerViewModel.LIVE_MARGIN_MS - NEWEST_MARGIN_MS
+        when {
+            ms > now - behind() && ms > newest -> goLive()
+            ms < now -> goTo(catchupScreen(ch.streamId, minOf(ms, newest), switched = true))
         }
     }
+
+    /** ▶ on a stream that cannot skip, with the picture behind live (after a pause): back to live. Not while it switches. */
+    override fun skipUnavailable(ms: Long) = if (ms > 0 && next == null && behind() > 0) goLive() else super.skipUnavailable(ms)
+
+    /** How far the picture is behind live, or 0 when it is less than [LIVE_MS] behind. */
+    private fun behind() = (engine?.behindLiveMs() ?: 0).takeIf { it >= LIVE_MS } ?: 0
 
     override val failureMessage = R.string.player_failure_live
 
@@ -197,5 +206,11 @@ class PlayerViewModel(c: AppContainer, appContext: Context, private val screen: 
 
         /** How much further back than catch-up's live margin skipping back from live starts it. */
         const val NEWEST_MARGIN_MS = 30_000L
+
+        /**
+         * Less behind live than this is live: ▶ then has nothing ahead. It is more than one HLS segment, because an
+         * HLS live point moves on only when its playlist is read again.
+         */
+        const val LIVE_MS = 15_000L
     }
 }
