@@ -20,6 +20,8 @@
 
     <!-- Short messages shown over the video for a moment -->
     <string name="player_skipping_unavailable">Skipping isn\'t available here</string>
+    <!-- Shown when skipping forward brings paused live TV back to live. -->
+    <string name="player_live">Live</string>
     <!-- %1$s: the audio track's name (language, label) -->
     <string name="player_audio_switched">Audio: %1$s</string>
     <string name="player_audio_switch_failed">Couldn\'t switch the audio to %1$s</string>
