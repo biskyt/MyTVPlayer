@@ -211,6 +211,10 @@ These are built in already. Keep them when changing the areas they cover.
   account check (which does not try again), the channel list, the movie
   and series lists, M3U files and guides (also one that the user adds). The check of a playlist that the user adds,
   and the pages of films and series, do not count. The owner chose this over a setting.
+- **Guides read two at a time** (the owner, 2026-12-04): an update reads the programmes of 2 guides at the same time
+  (`ProgrammeBatch.MOST_READS`, the largest first) when no player is open (`PlaybackEngine.openCount`) and the
+  device can update movies with the channels (`UpdatesTogether`). Otherwise it reads one at a time. The two reads
+  share the memory for their write batches (`ProgrammeBatch.reads`). This is decided once, before the reads start.
 - **Audio passthrough** (Dolby Atmos and other surround formats go to the soundbar or TV) is on by default, with a
   setting to turn it off.
 - **Subtitles** default to forced subtitles only, in the system language. Settings choose the default language or

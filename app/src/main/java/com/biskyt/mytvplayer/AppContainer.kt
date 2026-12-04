@@ -166,7 +166,8 @@ class AppContainer(context: Context, launcherWriter: LauncherWriter = TvLauncher
         proxies = proxies,
         serverSlots = serverSlots,
         log = choiceLog,
-        programmeBatch = { ProgrammeBatch.rows(context) }
+        // Not together while a player is open: the reads would take cores from it.
+        programmeReads = { together -> ProgrammeBatch.reads(context, together && PlaybackEngine.openCount == 0) }
     )
     val categoryStore = CategoryStore(db, choiceLog)
     val playlists = PlaylistRepository(db, http, settings, epg, context.cacheDir.resolve("playlists"), categoryStore, proxies, serverSlots)
