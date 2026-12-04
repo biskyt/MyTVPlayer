@@ -125,22 +125,26 @@ fun TopBar(selected: Tab?) {
 }
 
 /**
- * The playlist in use, its initial in a circle, and its name: it opens the playlists. A ring around the initial shows
- * the background updates, and with focus, a card under it shows what they do (see UpdateStatus). Focus stays here.
+ * The playlist in use, its initial in a circle, and its name: it opens the playlists. An outline around the whole pill
+ * shows the background updates, and with focus, a card under it shows what they do (see UpdateStatus). Focus stays here.
  */
 @Composable
 private fun PlaylistSwitcher(name: String, onClick: () -> Unit) {
     val accent = LocalAccent.current
     val updates = LocalUpdateStatus.current
     if (updates != null) DisposableEffect(updates) { onDispose { updates.focused = false } }
-    BarItem(onClick, Modifier.onFocusChanged { updates?.focused = it.hasFocus }) {
-        // On the accent fill, the initial's colours swap, so its circle still shows.
+    BarItem(onClick, Modifier.onFocusChanged { updates?.focused = it.hasFocus }, padded = false) {
+        // On the accent fill, the initial's and the outline's colours swap, so they still show.
         val focused = LocalCardFilled.current
         val circle = if (focused) accent.onAccent else accent.color
         val initial = if (focused) accent.color else accent.onAccent
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.bd)) {
-            UpdateRing(updates, 20.bd, circle) {
-                Box(Modifier.fillMaxSize().clip(CircleShape).background(circle), contentAlignment = Alignment.Center) {
+        UpdateOutline(updates, circle, OUTLINE_STROKE) {
+            Row(
+                Modifier.padding(horizontal = BAR_PAD_H, vertical = BAR_PAD_V),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.bd)
+            ) {
+                Box(Modifier.size(20.bd).clip(CircleShape).background(circle), contentAlignment = Alignment.Center) {
                     // A tick for a moment when an update ends well.
                     if (updates?.phase == UpdatePhase.DONE) {
                         UpdateTick(initial, 14.bd)
@@ -148,8 +152,8 @@ private fun PlaylistSwitcher(name: String, onClick: () -> Unit) {
                         Text(name.take(1).uppercase(), style = InitialText.current, color = initial)
                     }
                 }
+                UpdateName(updates, name, BarText.current, cardColor(Palette.textMuted))
             }
-            UpdateName(updates, name, BarText.current, cardColor(Palette.textMuted))
         }
     }
 }
@@ -193,6 +197,9 @@ private val BAR_PAD_H = 10.bd
 private val BAR_PAD_V = 4.bd
 private val BAR_GAP = 22.bd - BAR_PAD_H * 2
 
+/** The playlist switcher's update outline. */
+private val OUTLINE_STROKE = 2.bd
+
 /** A tab's name: the one shown in the accent colour, with a line under it. */
 @Composable
 private fun TabLabel(name: String, current: Boolean) {
@@ -218,9 +225,10 @@ private fun BarIcon(icon: ImageVector, label: String) =
  * the film and series pages' buttons are; its content takes the accent's text colour then (see [cardColor]).
  */
 @Composable
-private fun BarItem(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+private fun BarItem(onClick: () -> Unit, modifier: Modifier = Modifier, padded: Boolean = true, content: @Composable () -> Unit) {
     TvCard(onClick = onClick, modifier = modifier, shape = RoundedCornerShape(50), color = Color.Transparent, fill = true) {
-        Box(Modifier.padding(horizontal = BAR_PAD_H, vertical = BAR_PAD_V)) { content() }
+        // Without [padded], the content adds the room itself (the playlist switcher draws its outline outside it).
+        Box(if (padded) Modifier.padding(horizontal = BAR_PAD_H, vertical = BAR_PAD_V) else Modifier) { content() }
     }
 }
 

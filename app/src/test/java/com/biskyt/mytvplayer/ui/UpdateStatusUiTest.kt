@@ -50,7 +50,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * The background updates (the owner, 2026-12-04): a ring around the playlist switcher's initial, a card with each task
+ * The background updates (the owner, 2026-12-04): an outline around the playlist switcher, a card with each task
  * while it has focus, and a line at the bottom on a phone. Never over playback, and never where focus can go.
  */
 @RunWith(RobolectricTestRunner::class)
