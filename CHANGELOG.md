@@ -3,6 +3,9 @@
 Each version's section becomes its GitHub release notes, so it is written for the people using the app: plain
 English, one bullet of one sentence per change.
 
+## 1.52.0
+- On a TV with memory to spare, a guide update reads two guides at the same time while no video is open.
+
 ## 1.51.0
 - Movies and series no longer load two times when the app opens with the sync between TVs on.
 - A change of live TV categories, on this TV or another, updates only the channels.

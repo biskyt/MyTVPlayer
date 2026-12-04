@@ -8,7 +8,6 @@ import com.biskyt.mytvplayer.core.epg.ChannelMatcher
 import com.biskyt.mytvplayer.core.epg.ChannelNames
 import com.biskyt.mytvplayer.core.epg.EpgCandidate
 import com.biskyt.mytvplayer.core.epg.EpgMatch
-import com.biskyt.mytvplayer.core.epg.ReadAhead
 import com.biskyt.mytvplayer.core.epg.XmltvChannel
 import com.biskyt.mytvplayer.core.epg.XmltvParser
 import com.biskyt.mytvplayer.core.epg.XmltvProgramme
@@ -24,14 +23,8 @@ import com.biskyt.mytvplayer.data.db.PlaylistEntity
 import com.biskyt.mytvplayer.data.db.PlaylistEpgSourceEntity
 import com.biskyt.mytvplayer.data.db.ProgrammeEntity
 import com.biskyt.mytvplayer.data.db.proxy
-import java.io.BufferedInputStream
 import java.io.File
-import java.io.InputStream
-import java.net.HttpURLConnection
 import java.util.concurrent.atomic.AtomicInteger
-import java.util.zip.Deflater
-import java.util.zip.GZIPInputStream
-import java.util.zip.GZIPOutputStream
 import kotlin.system.measureTimeMillis
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -54,7 +47,6 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import okhttp3.OkHttpClient
-import okhttp3.Request
 
 /** Which channels automatic matching looks at, and how sure it must be. */
 enum class MatchScope(val threshold: Double) {
@@ -122,8 +114,12 @@ class EpgRepository(
     private val proxies: ProxyClients = ProxyClients(http),
     /** Keeps the user's changes for the sync between TVs: the guides switched on, and the guide channels chosen. */
     private val log: ChoiceLog = ChoiceLog(db),
-    /** Programmes written to the database in one go, worked out when each guide is read (see ProgrammeBatch; tests make it small). */
-    private val programmeBatch: () -> Int = { ProgrammeBatch.LEAST },
+    /**
+     * How many guides' programmes are read at the same time, and how many each writes to the database in one go, worked
+     * out when they are read (see ProgrammeReads; tests make the batch small). An update's guides can be read together
+     * ([together]): other reads are read alone.
+     */
+    private val programmeReads: (together: Boolean) -> ProgrammeReads = { ProgrammeReads() },
     /** The limit of downloads from each server (see ServerSlots). */
     private val serverSlots: ServerSlots = ServerSlots(),
 ) {
@@ -243,7 +239,7 @@ class EpgRepository(
                 }
             }
         }
-        if (on && !wasUsed) metaFile(source.id).delete() // no "not changed" from the server: its programmes went
+        if (on && !wasUsed) files.meta(source.id).delete() // no "not changed" from the server: its programmes went
         releaseMatcher()
         changed()
         // Not a provider's own guide: its address holds the login, and each TV adds its own.
@@ -320,7 +316,7 @@ class EpgRepository(
             epg.deleteLinksForSource(id)
             epg.deleteSource(id)
         }
-        sourceFile(id).delete()
+        files.source(id).delete()
         releaseMatcher()
         changed()
         if (!source.isProviders) users.forEach { log.record(it, ChoiceKinds.GUIDE, source.url, null) }
@@ -353,7 +349,7 @@ class EpgRepository(
         val errors = HashMap<Long, String>()
         val sources = epg.sourcesFor(playlistIds)
         val due = sources.filter {
-            !sourceFile(it.id).exists() ||
+            !files.source(it.id).exists() ||
                 when {
                     only != null -> it.id == only
                     outOfDate -> isOutOfDate(it)
@@ -390,6 +386,11 @@ class EpgRepository(
      * Matches [playlistIds]' channels to [sources] (the [downloads]' scope says which channels), then loads the
      * programmes: all of those just downloaded or out of date, else only those of the guide channels newly matched. Each
      * failure is added to [errors].
+     *
+     * The programmes of two guides are read at the same time when [programmeReads] says that the device can do it now
+     * (the owner, 2026-12-04): this is decided once, before they are read. Most of a read is the work of one core, and
+     * the database takes the writes of both, one at a time. The largest guide starts first, so the others are read while
+     * it runs.
      */
     private suspend fun matchAndLoad(
         playlistIds: List<Long>,
@@ -407,11 +408,18 @@ class EpgRepository(
         val matchingMs = measureTimeMillis { playlistIds.forEach { autoMatch(it, downloads.scope, onProgress) } }
         if (downloads.update) sources.forEach { s -> time(s.id) { it.copy(matching = matchingMs) } }
         releaseMatcher()
-        val late = HashMap<Long, List<EpgChannelEntity>>()
-        for (s in sources) {
-            importProgrammesOf(s, s.id in fresh, mappedBefore[s.id].orEmpty(), errors, onProgress)
-                ?.let { if (it.isNotEmpty()) late[s.id] = it }
+        val reads = programmeReads(true)
+        val progress = RunningParts<Long, GuideStep>(GuideStep::Together, onShow = onProgress)
+        // Unchanged but read again in full: counts from now. (Not a guide never read well, nor one that failed.)
+        val again = sources.filter { it.id !in mappedBefore && it.id !in fresh && it.lastImportAt != 0L && it.id !in errors }
+            .mapTo(HashSet()) { it.id }
+        val read = sources.map { it to files.source(it.id).length() }.sortedByDescending { it.second }.mapAtMost(reads.reads) { (s, _) ->
+            s.id to progress.run(s.id) { show -> importProgrammesOf(s, mappedBefore[s.id], s.id in again, reads.batch, show) }
         }
+        val late = read.mapNotNull { (id, result) ->
+            result.exceptionOrNull()?.let { errors[id] = describe(it) }
+            result.getOrNull()?.takeIf { it.isNotEmpty() }?.let { id to it }
+        }.toMap()
         if (late.isNotEmpty()) addLateChannels(late, playlistIds, onProgress)
         epg.pruneProgrammes(clock() - KEEP_PAST_MS, clock(), MAX_CATCHUP_DAYS)
         synchronized(noProgrammes) { noProgrammes.clear() }
@@ -479,51 +487,49 @@ class EpgRepository(
     private fun readInFull(s: EpgSourceEntity, fresh: Boolean) = fresh || isOutOfDate(s)
 
     /**
-     * Stores a source's programmes after matching: all of them if it was just downloaded ([fresh]) or its stored ones
-     * are running short; otherwise only for channels newly matched to it (since [mappedBefore]), or nothing. Returns
-     * channels found after programmes (see [addLateChannels]), or null if it failed (added to [errors]).
+     * Stores a source's programmes after matching: all of them if [mappedBefore] is null (it was just downloaded, or
+     * its stored ones are running short); otherwise only for channels newly matched to it since [mappedBefore], or
+     * nothing. With [again], a full read counts as its last import. It writes at most [batch] rows in one go. Returns
+     * channels found after programmes (see [addLateChannels]), or why it failed.
      */
     private suspend fun importProgrammesOf(
         s: EpgSourceEntity,
-        fresh: Boolean,
-        mappedBefore: Set<String>,
-        errors: MutableMap<Long, String>,
+        mappedBefore: Set<String>?,
+        again: Boolean,
+        batch: Int,
         onProgress: (GuideStep) -> Unit
-    ): List<EpgChannelEntity>? {
-        if (!sourceFile(s.id).exists()) return emptyList()
+    ): Result<List<EpgChannelEntity>> {
+        if (!files.source(s.id).exists()) return Result.success(emptyList())
         val mapped = epg.mappedXmlIds(s.id).toHashSet()
-        val full = readInFull(s, fresh)
-        val wanted = if (full) mapped else mapped - mappedBefore
-        if (wanted.isEmpty() && !full) return emptyList()
+        val full = mappedBefore == null
+        val wanted = mappedBefore?.let { mapped - it } ?: mapped
+        if (wanted.isEmpty() && !full) return Result.success(emptyList())
         val started = System.currentTimeMillis()
         return runCatching {
-            importProgrammes(
-                s.id,
-                wanted,
-                if (full) ImportMode.ALL else ImportMode.THESE,
-                known = if (full) epg.channelXmlIds(s.id).toHashSet() else null,
-                onProgress = { percent -> onProgress(GuideStep.Loading(s.name, percent / 100f)) }
-            ).also { read ->
+            // The batch follows the memory free now too, as it goes down during an update (or a player opens).
+            val rows = minOf(batch, programmeReads(true).batch)
+            importProgrammes(s.id, wanted, if (full) ImportMode.UPDATE else ImportMode.THESE, rows) { percent ->
+                onProgress(GuideStep.Loading(s.name, percent / 100f))
+            }.also { read ->
                 if (full) time(s.id) { it.copy(programmes = System.currentTimeMillis() - started, saving = read.savingMs) }
-                // Unchanged but read again in full: counts from now. (Not a guide never read well, nor one that failed.)
-                if (full && !fresh && s.lastImportAt != 0L && s.id !in errors) epg.setLastImport(s.id, clock())
+                if (again) epg.setLastImport(s.id, clock())
             }.late
         }.onFailure { e ->
+            if (e is CancellationException) throw e // the update stopped: not the guide's error
             // E.g. a file cut off part-way: the channels at its start read fine, so say so here.
             epg.setSourceError(s.id, GuideError.saved(e))
-            errors[s.id] = describe(e)
-        }.getOrNull()
+        }
     }
 
     /**
      * A guide that lists channels after programmes (against the XMLTV format, e.g. guides joined end to end): its
      * channel list was read short. Adds the rest, matches again and reloads its programmes; later updates read such a
-     * guide in full ([interleavedMarker]).
+     * guide in full ([GuideFiles.interleaved]).
      */
     private suspend fun addLateChannels(late: Map<Long, List<EpgChannelEntity>>, playlistIds: List<Long>, onProgress: (GuideStep) -> Unit) {
         for ((id, rows) in late) {
             rows.chunked(BATCH).forEach { epg.upsertChannels(it) }
-            interleavedMarker(id).createNewFile()
+            files.interleaved(id).createNewFile()
         }
         releaseMatcher()
         playlistIds.forEach { autoMatch(it, MatchScope.RETRY, onProgress) }
@@ -545,7 +551,7 @@ class EpgRepository(
         val result = runCatching {
             val client = proxies.forProxy(proxy)
             val started = System.currentTimeMillis()
-            val tags = download(s, client) { percent -> onProgress(GuideStep.Downloading(s.name, percent / 100f)) }
+            val tags = files.download(s, client) { percent -> onProgress(GuideStep.Downloading(s.name, percent / 100f)) }
             val downloaded = System.currentTimeMillis()
             time(s.id) { it.copy(download = downloaded - started) }
             if (tags == null) return@runCatching null
@@ -555,7 +561,7 @@ class EpgRepository(
                 val read = System.currentTimeMillis()
                 // The tags only once the file has read well: a bad copy is fetched again next time, not kept as unchanged.
                 importChannels(s).also {
-                    metaFile(s.id).writeText(tags)
+                    files.meta(s.id).writeText(tags)
                     time(s.id) { t -> t.copy(channels = System.currentTimeMillis() - read) }
                 }
             }
@@ -684,7 +690,7 @@ class EpgRepository(
                 val empty = synchronized(noProgrammes) { noProgrammes[source].orEmpty().toSet() }
                 val missing = ids - stored - empty
                 if (missing.isEmpty()) return@forEach
-                if (!sourceFile(source).exists()) return@forEach
+                if (!files.source(source).exists()) return@forEach
                 val read = runCatching { importProgrammes(source, missing, ImportMode.CHOICES) }
                     .onFailure { if (it is CancellationException) throw it }
                 if (read.isFailure) return@forEach
@@ -702,11 +708,11 @@ class EpgRepository(
     private val noProgrammes = HashMap<Long, MutableSet<String>>()
 
     /**
-     * What [importProgrammes] stores: the guide's channels in full ([ALL], the others' programmes dropped), only those
-     * asked for ([THESE]), or those for a choice only ([CHOICES], see readOnNow: when the used channels' programmes end
-     * stays as it is, and it stops when cancelled).
+     * What [importProgrammes] stores: the guide's channels in full ([ALL], the others' programmes dropped; [UPDATE] also
+     * finds channels listed after programmes), only those asked for ([THESE]), or those for a choice only ([CHOICES],
+     * see readOnNow: when the used channels' programmes end stays as it is, and it stops when cancelled).
      */
-    private enum class ImportMode { ALL, THESE, CHOICES }
+    private enum class ImportMode { ALL, UPDATE, THESE, CHOICES }
 
     private val pendingImports = HashMap<Long, MutableSet<String>>()
     private var importScheduled = false
@@ -784,7 +790,7 @@ class EpgRepository(
 
     /** Deletes cached guide files whose source no longer exists. */
     suspend fun deleteOrphanFiles() = withContext(Dispatchers.IO) {
-        val valid = epg.allSourceIds().flatMap { listOf(sourceFile(it).name, interleavedMarker(it).name, metaFile(it).name) }.toSet()
+        val valid = epg.allSourceIds().flatMap { listOf(files.source(it).name, files.interleaved(it).name, files.meta(it).name) }.toSet()
         File(cacheDir, "epg").listFiles()?.filter { it.name !in valid && !it.name.startsWith(MATCH_RULES_PREFIX) }
             ?.forEach { it.delete() }
     }
@@ -798,78 +804,19 @@ class EpgRepository(
 
     // --- import internals ---
 
-    private fun sourceFile(id: Long) = File(cacheDir, "epg/source-$id.xml.gz")
-
-    /** Present for a guide whose channels aren't all before its programmes: its channels are read from the whole file. */
-    private fun interleavedMarker(id: Long) = File(cacheDir, "epg/source-$id.interleaved")
-
-    /**
-     * Downloads a source's file, saved gzipped (compressing it if the server sent plain XML). Returns the server's
-     * version tags for it (for [metaFile]), or null when the server says it hasn't changed since the last download (then
-     * the copy kept is used). [onProgress] gets the percentage done when the server gives the size.
-     */
-    private fun download(s: EpgSourceEntity, client: OkHttpClient, onProgress: (Int) -> Unit): String? {
-        val target = sourceFile(s.id)
-        target.parentFile?.mkdirs()
-        val tmp = File(target.path + ".part")
-        val meta = metaFile(s.id)
-        // The server's version tags for the copy kept, if it sent any (and the copy is still here, from this address).
-        val lines = meta.takeIf { target.exists() && it.exists() }?.readLines().orEmpty()
-        val (etag, modified) = lines.takeIf { it.firstOrNull() == s.url }.orEmpty()
-            .map { it.ifEmpty { null } }.let { it.getOrNull(1) to it.getOrNull(2) }
-        val request = Request.Builder().url(s.url).apply {
-            etag?.let { header("If-None-Match", it) }
-            modified?.let { header("If-Modified-Since", it) }
-        }.build()
-        val tags = client.newCall(request).execute().use { response ->
-            if (response.code == HttpURLConnection.HTTP_NOT_MODIFIED) return null
-            if (!response.isSuccessful) throw GuideError.server(response.code)
-            val length = response.body!!.contentLength()
-            val counted = CountingInputStream(response.body!!.byteStream(), length, onProgress)
-            val body = BufferedInputStream(counted)
-            body.mark(2)
-            val gz = body.read() == 0x1f && body.read() == 0x8b
-            body.reset()
-            tmp.outputStream().use { out ->
-                if (gz) {
-                    body.copyTo(out)
-                } else {
-                    object : GZIPOutputStream(out, 64 * 1024) {
-                        init {
-                            def.setLevel(Deflater.BEST_SPEED)
-                        }
-                    }.use { body.copyTo(it) }
-                }
-            }
-            "${s.url}\n${response.header("ETag").orEmpty()}\n${response.header("Last-Modified").orEmpty()}\n"
-        }
-        meta.delete()
-        if (!tmp.renameTo(target)) throw GuideError.notSaved()
-        return tags
-    }
-
-    /** The source's file, unpacked; [onProgress] (if given) gets the percentage of it read so far. */
-    private fun open(sourceId: Long, onProgress: ((Int) -> Unit)? = null): InputStream {
-        val file = sourceFile(sourceId)
-        val raw: InputStream = file.inputStream().let { if (onProgress != null) CountingInputStream(it, file.length(), onProgress) else it }
-        // Unpacked on a thread of its own, ahead of what reads it.
-        return ReadAhead(GZIPInputStream(raw.buffered(64 * 1024), 64 * 1024), name = "guide-unpack-$sourceId")
-    }
-
-    /** The address, then the server's version tags (ETag, Last-Modified), of the downloaded file: to ask next time whether it changed. */
-    private fun metaFile(id: Long) = File(cacheDir, "epg/source-$id.meta")
+    private val files = GuideFiles(cacheDir)
 
     private fun parser(start: Long = Long.MIN_VALUE, end: Long = Long.MAX_VALUE) = XmltvParser({ Xml.newPullParser() }, start, end)
 
     /** Replaces the stored channel list of a source. Returns the number of channels. */
     private suspend fun importChannels(s: EpgSourceEntity): Int {
         val rows = ArrayList<EpgChannelEntity>()
-        open(s.id).use { input ->
+        files.open(s.id).use { input ->
             val onChannel: suspend (XmltvChannel) -> Unit = { c ->
                 val name = c.names.firstOrNull() ?: c.id
                 rows += EpgChannelEntity(s.id, c.id, name, ChannelNames.normalize(name))
             }
-            if (interleavedMarker(s.id).exists()) {
+            if (files.interleaved(s.id).exists()) {
                 parser().parse(input, { false }, onChannel) {}
             } else {
                 parser().parseChannels(input, onChannel)
@@ -892,13 +839,14 @@ class EpgRepository(
         sourceId: Long,
         xmlIds: Set<String>,
         mode: ImportMode = ImportMode.ALL,
-        known: Set<String>? = null,
+        batch: Int = programmeReads(false).batch,
         onProgress: ((Int) -> Unit)? = null
     ): Imported {
-        val onlyThese = mode != ImportMode.ALL
-        // With [known] (the channels read before), returns any others the file has: see addLateChannels.
+        val onlyThese = mode == ImportMode.THESE || mode == ImportMode.CHOICES
         val late = ArrayList<EpgChannelEntity>()
-        if (!sourceFile(sourceId).exists()) return Imported(late)
+        if (!files.source(sourceId).exists()) return Imported(late)
+        // In an update, the channels read before: any others the file has are returned (see addLateChannels).
+        val known = if (mode == ImportMode.UPDATE) epg.channelXmlIds(sourceId).toHashSet() else null
         if (xmlIds.isEmpty() && known == null) {
             if (!onlyThese) {
                 epg.clearProgrammes(sourceId) // nothing uses this guide any more
@@ -924,8 +872,8 @@ class EpgRepository(
         val job = if (mode == ImportMode.CHOICES) currentCoroutineContext()[Job] else null
         // A choice's few channels are written at the end, all or nothing: stopped part-way, it leaves none, so they
         // are not taken as stored (see readOnNow, applyMapping).
-        val savingMs = ProgrammeWriter(db, programmeBatch(), stored = epg.hasProgrammes(sourceId)).write({
-            open(sourceId, onProgress)
+        val savingMs = ProgrammeWriter(db, batch, stored = epg.hasProgrammes(sourceId)).write({
+            files.open(sourceId, onProgress)
         }, allAtEnd = mode == ImportMode.CHOICES) { input, add ->
             parser.parse(input, wantProgrammes = {
                 job?.ensureActive()

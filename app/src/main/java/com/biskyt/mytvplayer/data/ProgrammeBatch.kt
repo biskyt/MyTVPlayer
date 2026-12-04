@@ -12,6 +12,7 @@ import com.biskyt.mytvplayer.SpareMemory
  * - With little free memory, or when Android says memory is short, a batch has [LEAST] rows, as before.
  * - Larger batches only when the batches held at once take at most an eighth of the device's free memory and of the
  *   app's free heap, whichever is less. The most is [MOST] rows.
+ * - When two guides are read at the same time, each read holds its own batches: they share that eighth.
  */
 internal object ProgrammeBatch {
     /** Fewer, larger writes are faster, above all on a TV's flash memory (1,000 to 2,500: a sixth less time writing). */
@@ -30,16 +31,35 @@ internal object ProgrammeBatch {
     private const val HELD = 3
     private const val SHARE = 8
 
-    /** The rows in a batch with [freeBytes] of the device's memory and [heapBytes] of the app's heap free. */
-    fun rows(freeBytes: Long, heapBytes: Long, lowMemory: Boolean): Int {
+    /**
+     * The rows in a batch with [freeBytes] of the device's memory and [heapBytes] of the app's heap free, for each of
+     * [reads] guides read at the same time.
+     */
+    fun rows(freeBytes: Long, heapBytes: Long, lowMemory: Boolean, reads: Int = 1): Int {
         if (lowMemory) return LEAST
-        val share = minOf(freeBytes, heapBytes) / SHARE
+        val share = minOf(freeBytes, heapBytes) / (SHARE * reads)
         return listOf(MOST, MORE).firstOrNull { HELD * it * ROW_BYTES <= share } ?: LEAST
     }
 
-    /** The rows in a batch on this device now, with [heapBytes] of the app's heap free. */
-    fun rows(context: Context, heapBytes: Long = SpareMemory.freeHeap()): Int {
-        val memory = SpareMemory.read(context, heapBytes) ?: return LEAST
-        return rows(memory.deviceBytes, memory.heapBytes, memory.low)
+    /**
+     * How guides are read on this device now, with [heapBytes] of the app's heap free and [cores]: [MOST_READS] at the
+     * same time if they can be read [together] and the device can update movies with the channels (UpdatesTogether),
+     * else one.
+     */
+    fun reads(
+        context: Context,
+        together: Boolean,
+        heapBytes: Long = SpareMemory.freeHeap(),
+        cores: Int = Runtime.getRuntime().availableProcessors()
+    ): ProgrammeReads {
+        val memory = SpareMemory.read(context, heapBytes) ?: return ProgrammeReads()
+        val reads = if (together && UpdatesTogether.allowed(cores, memory)) MOST_READS else 1
+        return ProgrammeReads(reads, rows(memory.deviceBytes, memory.heapBytes, memory.low, reads))
     }
+
+    /** The most guides whose programmes are read at the same time (see EpgRepository.matchAndLoad). */
+    const val MOST_READS = 2
 }
+
+/** How a guide update reads programmes: [reads] guides at the same time, each writing [batch] rows in one go. */
+data class ProgrammeReads(val reads: Int = 1, val batch: Int = ProgrammeBatch.LEAST)

@@ -42,6 +42,16 @@ class PlaybackEngineTest {
     fun tearDown() = engine.release()
 
     @Test
+    fun `an open player is counted until it is released, once`() {
+        val before = PlaybackEngine.openCount
+        val other = PlaybackEngine(ApplicationProvider.getApplicationContext<Context>(), Settings())
+        assertEquals(before + 1, PlaybackEngine.openCount)
+        other.release()
+        other.release()
+        assertEquals(before, PlaybackEngine.openCount)
+    }
+
+    @Test
     fun `DASH streams play, and a stream type with no support reports it instead of crashing`() {
         // BBC Four in the free UK list is DASH: this used to throw and close the app.
         engine.play("https://example.invalid/bbc/stream/BBC_FOUR/hevc_iptv_mse_v0.mpd", hls = null, proxy = null)

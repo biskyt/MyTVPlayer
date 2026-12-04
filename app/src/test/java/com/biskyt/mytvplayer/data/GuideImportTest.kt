@@ -35,8 +35,22 @@ class GuideImportTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
 
+    /** Whether the guides' programmes are read two at a time, and the reads asked for. */
+    private var together = false
+    private val batchesFor = mutableListOf<Int>()
+
     // Small batches, so that many pass from the reading to the writing.
-    private val epg = EpgRepository(db, OkHttpClient(), context.cacheDir.resolve("import-epg"), scope, programmeBatch = { 7 })
+    private val epg = EpgRepository(
+        db,
+        OkHttpClient(),
+        context.cacheDir.resolve("import-epg"),
+        scope,
+        programmeReads = { asked ->
+            val reads = if (asked && together) 2 else 1
+            synchronized(batchesFor) { batchesFor += reads }
+            ProgrammeReads(reads, batch = 7)
+        }
+    )
     private val playlists = PlaylistRepository(
         db,
         OkHttpClient(),
@@ -110,6 +124,32 @@ class GuideImportTest {
         // An update keeps them too (the clean-up leaves them).
         epg.importAll(listOf(id))
         assertTrue(epg.programmes(id, listOf(101), dayAgo - 3_600_000, dayAgo + 3_600_000)[101].orEmpty().isNotEmpty())
+    }
+
+    @Test
+    fun `two guides read at the same time store the same programmes as one after the other`() = runBlocking {
+        val id = playlists.add("Home", provider.url, "me", "secret")
+        playlists.syncChannels(id)
+        epg.addSource("Extra", provider.url + "xmltv.php?username=me&password=secret&extra=1", id)
+        val now = System.currentTimeMillis()
+        fun stored() = runBlocking { epg.programmes(id, listOf(101, 102, 103), now - 3_600_000, now + 50 * 3_600_000) }
+            .mapValues { (_, list) -> list.map { it.startMs to it.title } }
+        epg.importAll(listOf(id))
+        val oneAtATime = stored()
+
+        together = true
+        synchronized(batchesFor) { batchesFor.clear() }
+        provider.nextTitle = mapOf("one.uk" to "Changed") // so that both guides are downloaded and read in full again
+        epg.importAll(listOf(id))
+
+        assertEquals("two reads", setOf(2), synchronized(batchesFor) { batchesFor.toSet() })
+        val twoAtATime = stored()
+        assertEquals(oneAtATime.keys, twoAtATime.keys)
+        assertEquals(42, twoAtATime.getValue(101).size)
+        assertTrue("read again", twoAtATime.getValue(101).any { it.second == "Changed" })
+        val sources = db.epg().sourcesFor(listOf(id))
+        assertEquals(2, sources.size)
+        sources.forEach { assertNotNull("${it.name} read", epg.times.value.getValue(it.id).programmes) }
     }
 
     @Test

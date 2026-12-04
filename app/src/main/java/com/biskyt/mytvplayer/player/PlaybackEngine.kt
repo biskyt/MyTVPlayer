@@ -46,6 +46,8 @@ import com.biskyt.mytvplayer.core.player.TextTrack
 import com.biskyt.mytvplayer.data.BufferSize
 import com.biskyt.mytvplayer.data.Settings
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import okhttp3.OkHttpClient
 
 /**
@@ -300,7 +302,10 @@ class PlaybackEngine(
         keepChecking()
     }
 
+    private val released = AtomicBoolean()
+
     init {
+        open.incrementAndGet()
         player.addAnalyticsListener(events)
         stalls.onMoving = { onMoving() }
         // Started as soon as it is ready, not at the next check: a stream that is ready and waits again between two
@@ -501,6 +506,7 @@ class PlaybackEngine(
         ?.let { g -> (0 until g.length).firstOrNull(g::isTrackSelected)?.let(g::getTrackFormat) }
 
     fun release() {
+        if (!released.getAndSet(true)) open.decrementAndGet()
         stopChecking()
         handler.removeCallbacks(measureReconnect)
         player.release()
@@ -565,6 +571,11 @@ class PlaybackEngine(
 
     companion object {
         private const val TAG = "PlaybackEngine"
+
+        private val open = AtomicInteger()
+
+        /** The players that are open now and not released, in this process. A guide update does less at the same time while one is. */
+        val openCount: Int get() = open.get()
         private const val MB = 1024 * 1024
 
         /** How often the stream is checked for a stall (see StallWatch). */
