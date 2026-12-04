@@ -222,8 +222,8 @@ These are built in already. Keep them when changing the areas they cover.
   - An update's downloads wait until 15 seconds after a stream starts (`PlaybackEngine.updatesWait`, through
     `ServerSlots`). `TestApp` turns this off (`AppContainer.updatesWait`): the wait's clock is not the tests' clock.
 - **Update status** (the owner, 2026-12-04, in place of the corner message since 1.53.0; `ui/common/UpdateStatus.kt`):
-  - On a TV, a ring around the playlist switcher's initial: an arc for each part, a tick when done, red after a
-    failure until the card is seen. The switcher's width never changes: the name and "Updating" each keep their room.
+  - On a TV, an outline around the whole playlist switcher (since 1.53.2: the ring around its initial was too small to
+    see): an arc for each part, a tick in the initial's circle when done, red after a failure until the card is seen. The switcher's width never changes: the name and "Updating" each keep their room.
   - With focus on the switcher, a card under it shows every task that runs (each guide too). Focus stays on the
     switcher.
   - On a phone, a line at the bottom opens the same details on a sheet.

@@ -29,12 +29,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.CacheDrawScope
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
@@ -151,7 +154,7 @@ private fun partOf(state: SyncState): UpdatePart? = when (state) {
 
 /**
  * What the background updates show (the owner, 2026-12-04), in place of a message in the corner since 1.53.0. On a TV
- * a ring goes round the playlist switcher's initial in the top bar, and a card under it shows each task while the
+ * an outline goes round the whole playlist switcher in the top bar, and a card under it shows each task while the
  * switcher has focus. On a phone, a line at the bottom of the screen opens the same details. None of this takes focus,
  * moves the screen or shows over playback.
  *
@@ -290,15 +293,22 @@ private const val DOWNLOADED = 0.4f
 private const val MATCHED = 0.6f
 
 /**
- * A ring of [size] around [content] (the playlist's initial): one arc for each part of the run, filled when the part is
- * done (or as far as it has got); all of it while the run flashes and when it is done, in [colour]; in red after a
- * failure. It is drawn in the room around [content], so it never changes the switcher's width.
+ * A pill outline (a circle when square) around [content], drawn [outset] outside its edge: one arc for each part of the
+ * run, filled when the part is done (or as far as it has got); all of it while the run flashes and when it is done, in
+ * [colour]; in red after a failure. It starts at the top middle and goes clockwise. It never changes the layout.
  */
 @Composable
-fun UpdateRing(status: UpdateStatus?, size: Dp, colour: Color, content: @Composable () -> Unit) {
+fun UpdateOutline(
+    status: UpdateStatus?,
+    colour: Color,
+    stroke: Dp,
+    modifier: Modifier = Modifier,
+    outset: Dp = 0.dp,
+    content: @Composable () -> Unit
+) {
     val phase = status?.phase ?: UpdatePhase.NONE
     val danger = Palette.danger
-    // Read only when drawn: the ring is not composed again on each frame of the pulse.
+    // Read only when drawn: the outline is not composed again on each frame of the pulse.
     val pulse = if (status?.flash == true) {
         rememberInfiniteTransition(label = "flash").animateFloat(
             1f,
@@ -310,53 +320,79 @@ fun UpdateRing(status: UpdateStatus?, size: Dp, colour: Color, content: @Composa
         null
     }
     Box(
-        Modifier.size(size).drawBehind {
-            val stroke = RING_STROKE.toPx()
-            val whole = when {
-                phase == UpdatePhase.DONE -> colour
-                phase == UpdatePhase.FAILED -> danger
-                pulse != null -> colour.copy(alpha = pulse.value)
-                else -> null
-            }
-            when {
-                whole != null -> ring(whole, 0f, FULL, stroke)
-                phase == UpdatePhase.RUNNING && status != null -> arcs(status.parts, colour, stroke)
+        modifier.drawWithCache {
+            val width = stroke.toPx()
+            val outline = Outline(pill(outset.toPx() - width / 2), Stroke(width))
+            onDrawBehind {
+                val whole = when {
+                    phase == UpdatePhase.DONE -> colour
+                    phase == UpdatePhase.FAILED -> danger
+                    pulse != null -> colour.copy(alpha = pulse.value)
+                    else -> null
+                }
+                when {
+                    whole != null -> drawPath(outline.path, whole, style = outline.stroke)
+                    phase == UpdatePhase.RUNNING && status != null -> outline.arcs(this, status.parts, colour)
+                }
             }
         },
         contentAlignment = Alignment.Center
     ) { content() }
 }
 
-/** The tick that shows in the ring's middle for a moment when a run ends well (see [UpdatePhase.DONE]). */
+/** A ring of [size] around [content] (see [UpdateOutline]), just outside it. */
+@Composable
+fun UpdateRing(status: UpdateStatus?, size: Dp, colour: Color, content: @Composable () -> Unit) =
+    UpdateOutline(status, colour, RING_STROKE, Modifier.size(size), outset = RING_GAP + RING_STROKE, content = content)
+
+/**
+ * The tick that shows for a moment when a run ends well (see [UpdatePhase.DONE]): in the initial's circle on a TV, in
+ * the ring's middle on a phone.
+ */
 @Composable
 fun UpdateTick(colour: Color, size: Dp, modifier: Modifier = Modifier) =
     Icon(AppIcons.Tick, contentDescription = null, tint = colour, modifier = modifier.size(size))
 
-/** One arc for each of [parts]: a faint track, filled as far as the part has got. */
-private fun DrawScope.arcs(parts: List<PartStatus>, colour: Color, stroke: Float) {
-    val n = parts.size.coerceAtLeast(1)
-    val gap = if (n > 1) ARC_GAP else 0f
-    val sweep = FULL / n - gap
-    parts.forEachIndexed { i, part ->
-        val start = i * FULL / n
-        ring(colour.copy(alpha = TRACK_ALPHA), start, sweep, stroke)
-        val done = if (part.running) part.fraction() ?: 0f else 1f
-        if (done > 0f) ring(colour, start, sweep * done, stroke)
+/** An outline's [path] and its [stroke], made once for its size, with what drawing its arcs needs. */
+private class Outline(val path: Path, val stroke: Stroke) {
+    private val measure = PathMeasure().apply { setPath(path, forceClosed = true) }
+    private val arc = Path()
+
+    /** One arc for each of [parts]: a faint track, filled as far as the part has got. */
+    fun arcs(scope: DrawScope, parts: List<PartStatus>, colour: Color) {
+        val n = parts.size.coerceAtLeast(1)
+        val gap = if (n > 1) ARC_GAP else 0f
+        val share = 1f / n - gap
+        parts.forEachIndexed { i, part ->
+            val start = i.toFloat() / n
+            scope.segment(colour.copy(alpha = TRACK_ALPHA), start, share)
+            val done = if (part.running) part.fraction() ?: 0f else 1f
+            if (done > 0f) scope.segment(colour, start, share * done)
+        }
+    }
+
+    /** The part of the outline from [from] to [from] + [share], as fractions of its length. */
+    private fun DrawScope.segment(colour: Color, from: Float, share: Float) {
+        // The whole outline: drawn closed, with no seam where its ends would meet.
+        if (share >= 1f) return drawPath(path, colour, style = stroke)
+        arc.rewind()
+        measure.getSegment(from * measure.length, (from + share) * measure.length, arc, startWithMoveTo = true)
+        drawPath(arc, colour, style = stroke)
     }
 }
 
-/** An arc of the ring, [sweep] degrees from [from] (0: the top), outside the box by [RING_GAP]. */
-private fun DrawScope.ring(colour: Color, from: Float, sweep: Float, stroke: Float) {
-    val r = size.minDimension / 2 + RING_GAP.toPx() + stroke / 2
-    drawArc(
-        colour,
-        startAngle = from - QUARTER,
-        sweepAngle = sweep,
-        useCenter = false,
-        topLeft = Offset(center.x - r, center.y - r),
-        size = Size(r * 2, r * 2),
-        style = Stroke(stroke)
-    )
+/** A pill [outset] outside this box (inside when less than 0), from its top middle, clockwise. */
+private fun CacheDrawScope.pill(outset: Float): Path {
+    val box = Rect(Offset.Zero, size).inflate(outset)
+    val r = minOf(box.width, box.height) / 2
+    return Path().apply {
+        moveTo(box.center.x, box.top)
+        lineTo(box.right - r, box.top)
+        arcTo(Rect(box.right - 2 * r, box.top, box.right, box.bottom), -QUARTER, 2 * QUARTER, forceMoveTo = false)
+        lineTo(box.left + r, box.bottom)
+        arcTo(Rect(box.left, box.top, box.left + 2 * r, box.bottom), QUARTER, 2 * QUARTER, forceMoveTo = false)
+        close()
+    }
 }
 
 /**
@@ -427,8 +463,8 @@ private fun UpdateCard(status: UpdateStatus, modifier: Modifier = Modifier) {
 }
 
 /**
- * Over every screen but playback: on a TV, the card under the playlist switcher while it has focus (its ring is in the
- * top bar, see TopBar); on a phone, the line at the bottom ([linePadding]) that opens the details.
+ * Over every screen but playback: on a TV, the card under the playlist switcher while it has focus (its outline is in
+ * the top bar, see TopBar); on a phone, the line at the bottom ([linePadding]) that opens the details.
  */
 @Composable
 fun BoxScope.UpdateOverlay(status: UpdateStatus, nav: Navigator, cardPadding: PaddingValues, linePadding: PaddingValues) {
@@ -479,11 +515,12 @@ private fun UpdateLine(status: UpdateStatus, modifier: Modifier) {
     }
 }
 
-/** Around the switcher's initial: the ring's gap and its width. */
+/** The phone line's ring: its gap and its width. */
 private val RING_GAP = 1.5.dp
 private val RING_STROKE = 2.dp
-private const val FULL = 360f
 private const val QUARTER = 90f
-private const val ARC_GAP = 14f
+
+/** The gap between two arcs, as a share of the outline. */
+private const val ARC_GAP = 0.04f
 private const val TRACK_ALPHA = 0.3f
 private const val PULSE_MS = 500

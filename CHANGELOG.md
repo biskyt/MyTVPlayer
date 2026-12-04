@@ -3,6 +3,10 @@
 Each version's section becomes its GitHub release notes, so it is written for the people using the app: plain
 English, one bullet of one sentence per change.
 
+## 1.53.2
+- The update progress now goes around the whole playlist name in the top bar.
+- The count of films and series during an update is no longer sometimes too low at the end.
+
 ## 1.53.1
 - On a phone, the update details no longer open again by themselves after a video.
 - An update no longer waits for a video that has already closed.
