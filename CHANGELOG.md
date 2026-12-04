@@ -3,6 +3,9 @@
 Each version's section becomes its GitHub release notes, so it is written for the people using the app: plain
 English, one bullet of one sentence per change.
 
+## 1.49.1
+- Guides from different servers download at the same time.
+
 ## 1.49.0
 - Channel, film and series updates are faster.
 - Large TV guides load faster.
