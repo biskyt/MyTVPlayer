@@ -14,8 +14,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Guides from different servers download at the same time, at most three. Guides from one server download one after
- * the other, so that a provider's server gets one request at a time.
+ * Guides download at the same time, at most three. A guide that fails tries again after the other downloads from its
+ * server (see ServerSlots).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = TestApp::class)
@@ -68,26 +68,40 @@ class GuideDownloadsTest {
     }
 
     @Test
-    fun `guides from one server download one after the other`() = runBlocking {
+    fun `guides from one server download at the same time, and one that fails tries again after the others`() = runBlocking {
         val c = app.container
         val server = servers[0]
         val id = c.addHomeTv(server) // with the provider's own guide
-        server.countGuides(together = 2, holdMs = OVERLAP_MS)
+        server.countGuides(together = 2, holdMs = WAIT_MS)
         c.epg.addSource("Another", server.guideUrl(1), id)
         fun downloads() = server.requests.count { it.startsWith("/xmltv.php") }
         val before = downloads()
+        // One of the two is refused, as a provider does with too many connections.
+        server.guideFailures.set(1)
 
         c.epg.importAll(listOf(id))
 
-        assertEquals(2, downloads() - before)
-        assertEquals(1, most.get())
+        assertEquals("the guide refused is asked for again", 3, downloads() - before)
+        assertEquals(2, most.get())
+        val sources = c.db.epg().sourcesFor(listOf(id))
+        assertEquals("every guide read", listOf(true, true), sources.map { it.lastError == null && it.channelCount > 0 })
+    }
+
+    @Test
+    fun `a guide refused once and then not changed keeps no error`() = runBlocking {
+        val c = app.container
+        val server = servers[0]
+        val id = c.addHomeTv(server, guide = true) // with the provider's own guide, read once
+        // The next update is refused once, and the try again finds the guide not changed.
+        server.guideFailures.set(1)
+
+        c.epg.importAll(listOf(id))
+
+        assertEquals(listOf(null), c.db.epg().sourcesFor(listOf(id)).map { it.lastError })
     }
 
     private companion object {
         /** The longest that a guide download waits for the others to start. It waits this long only if the test fails. */
         const val WAIT_MS = 10_000L
-
-        /** Where no overlap is expected: long enough for a second download to start, if it could. */
-        const val OVERLAP_MS = 500L
     }
 }

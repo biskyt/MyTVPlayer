@@ -141,6 +141,9 @@ val CategoryCount.labelGroup: String? get() = labelGroup(name, lang)
  * of the moment when shown again ([text]). Other errors (a server's, a library's) are kept as they come.
  */
 class GuideError private constructor(private val status: Int?) : IOException(words(status)) {
+    /** The server refused the guide (not: the download was not saved). */
+    val refused: Boolean get() = status != null
+
     companion object {
         // No server's or library's message starts with it.
         private const val TAG = "\u001F"

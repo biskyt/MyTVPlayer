@@ -57,6 +57,8 @@ class PlaylistRepository(
     private val categoryStore: CategoryStore,
     /** One client for each playlist proxy (see PlaylistEntity.proxy), shared with the guides and the player. */
     val proxies: ProxyClients = ProxyClients(http),
+    /** The limit of downloads from each server (see ServerSlots). */
+    private val serverSlots: ServerSlots = ServerSlots(),
 ) {
     private val playlists = db.playlists()
     private val categories = db.categories()
@@ -290,8 +292,8 @@ class PlaylistRepository(
         val p = playlists.get(playlistId) ?: return 0
         // Alongside the download: a slow account answer mustn't hold up the channels.
         return coroutineScope {
-            launch { refreshAccount(p) }
-            if (p.isM3u) syncM3u(p, onProgress) else syncXtream(p, playlistId, onProgress)
+            launch { serverSlots.withSlot(p.server) { refreshAccount(p) } }
+            if (p.isM3u) syncM3u(p, onProgress) else serverSlots.withSlot(p.server) { syncXtream(p, playlistId, onProgress) }
         }
     }
 
@@ -327,7 +329,7 @@ class PlaylistRepository(
      * favourites and the user's choices survive providers rewriting stream URLs.
      */
     private suspend fun syncM3u(p: PlaylistEntity, onProgress: (Int) -> Unit): Int =
-        withM3u(p.server, p.lastSyncAt == 0L, p.proxy) { file ->
+        withM3u(p.server, p.lastSyncAt == 0L, p.proxy, update = true) { file ->
             var known = categories.all(p.id, CAT_LIVE)
             if (known.isEmpty()) {
                 // Not normally reached (adding a playlist stores its groups), but the defaults need every group up front.
@@ -413,25 +415,32 @@ class PlaylistRepository(
     /**
      * Runs [block] on a downloaded copy of an M3U playlist. With [reuse], a copy from the last few minutes is used
      * instead, so adding a playlist and then loading its channels downloads it once. Each download goes to its own
-     * temp file and is then swapped in whole, so concurrent readers never see a half-written file.
+     * temp file and is then swapped in whole, so concurrent readers never see a half-written file. An update's download
+     * ([update]) counts towards its server's downloads and tries again once if it fails (see ServerSlots).
      */
-    suspend fun <T> withM3u(url: String, reuse: Boolean = false, proxy: ProxySettings? = null, block: suspend (File) -> T): T =
-        withContext(Dispatchers.IO) {
-            prepareWorkDir()
-            val now = System.currentTimeMillis()
-            val cached = File(workDir, "playlist-${stableId(url)}.m3u")
-            if (!reuse || !cached.exists() || now - cached.lastModified() > REUSE_DOWNLOAD_MS) {
-                val temp = File.createTempFile("download", ".tmp", workDir)
-                try {
-                    fetch(url, proxy) { body -> temp.outputStream().use { body.byteStream().copyTo(it) } }
-                    temp.bufferedReader().use { checkPlaylist(it) }
-                    if (!temp.renameTo(cached)) throw XtreamException(appString(R.string.data_playlist_save_failed))
-                } finally {
-                    temp.delete()
-                }
+    suspend fun <T> withM3u(
+        url: String,
+        reuse: Boolean = false,
+        proxy: ProxySettings? = null,
+        update: Boolean = false,
+        block: suspend (File) -> T
+    ): T = withContext(Dispatchers.IO) {
+        prepareWorkDir()
+        val now = System.currentTimeMillis()
+        val cached = File(workDir, "playlist-${stableId(url)}.m3u")
+        if (!reuse || !cached.exists() || now - cached.lastModified() > REUSE_DOWNLOAD_MS) {
+            val temp = File.createTempFile("download", ".tmp", workDir)
+            try {
+                val download = suspend { fetch(url, proxy) { body -> temp.outputStream().use { body.byteStream().copyTo(it) } } }
+                if (update) serverSlots.withSlot(url, block = download) else download()
+                temp.bufferedReader().use { checkPlaylist(it) }
+                if (!temp.renameTo(cached)) throw XtreamException(appString(R.string.data_playlist_save_failed))
+            } finally {
+                temp.delete()
             }
-            block(cached)
         }
+        block(cached)
+    }
 
     /**
      * Makes [workDir], and deletes its files older than [KEEP_DOWNLOAD_MS]: M3U copies, and Xtream lists left by a refresh
@@ -451,7 +460,10 @@ class PlaylistRepository(
         return try {
             proxies.forProxy(proxy).newCall(request).execute().use {
                 if (!it.isSuccessful) {
-                    throw XtreamException(withReply(appString(R.string.data_playlist_refused, it.code), ServerReply.of(it, request.url)))
+                    throw XtreamException(
+                        withReply(appString(R.string.data_playlist_refused, it.code), ServerReply.of(it, request.url)),
+                        code = it.code
+                    )
                 }
                 block(it.body!!)
             }

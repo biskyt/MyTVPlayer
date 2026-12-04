@@ -43,6 +43,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -324,7 +325,16 @@ class ProgressSync(
         val s = state.value
         when {
             // Not read from storage yet (the app is starting): look once it is.
-            s == null -> scope.launch { if (state.filterNotNull().first().on) syncSoon(force) }
+            s == null -> {
+                startsAsked.update { it + 1 }
+                scope.launch {
+                    try {
+                        if (state.filterNotNull().first().on) syncSoon(force)
+                    } finally {
+                        startsAsked.update { it - 1 }
+                    }
+                }
+            }
             !s.on -> Unit
             force || dirty.get() || clock() - lastSyncAt >= FRESH_MS -> start()
         }
@@ -343,6 +353,18 @@ class ProgressSync(
         val ran = synchronized(this) { running }?.takeIf { it.isActive }?.also { it.join() } != null
         if (s.on && ((always && !ran) || dirty.get())) start()?.await()
     }
+
+    /**
+     * Waits until the sync that runs now, if any, has ended (also when it fails). At the app's start, also one that
+     * [syncSoon] asked for before the settings were read.
+     */
+    suspend fun awaitRunning() {
+        startsAsked.first { it == 0 }
+        synchronized(this) { running }?.join()
+    }
+
+    /** The starts that [syncSoon] asked for and that wait for the settings to be read. */
+    private val startsAsked = MutableStateFlow(0)
 
     /** Null when a sync runs already: only one at a time. */
     @Synchronized

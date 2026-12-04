@@ -253,4 +253,21 @@
     <string name="settings_tmdb_phone_nearby">La page ne s\'ouvre pas ? Sur votre téléphone, autorisez Appareils à proximité pour le navigateur : Paramètres › Applications › le navigateur › Autorisations.</string>
     <string name="settings_downloads">Téléchargements</string>
     <string name="settings_downloads_help">Ajoute Télécharger aux options des films et des épisodes. Ils sont enregistrés dans le dossier Download, dans Movies et TV Shows, avec un dossier par titre.</string>
+    <!-- Misc settings › Last update: how the last update of each part went. -->
+    <string name="settings_last_update">Dernière mise à jour</string>
+    <string name="settings_last_update_help">Quand les chaînes, les films, les séries et le guide ont été mis à jour pour la dernière fois, et combien de temps chacun a pris</string>
+    <string name="settings_last_update_none">Aucune mise à jour depuis l\'installation de cette version.</string>
+    <!-- %1$s: when the part started (date and time); %2$s: how long it took ("12.3 s") -->
+    <string name="settings_last_update_part">%1$s · a pris %2$s</string>
+    <string name="settings_last_update_failed">Elle s\'est arrêtée sur une erreur.</string>
+    <string name="settings_last_update_unchanged">Pas relu : inchangé sur le serveur</string>
+    <string name="settings_last_update_vod_title">Films et séries</string>
+    <!-- %1$s and %2$s: how many movies and series were read -->
+    <string name="settings_last_update_vod">Films : %1$s · Séries : %2$s</string>
+    <string name="settings_last_update_guide">Guide TV</string>
+    <plurals name="settings_last_update_channels">
+        <item quantity="one">%s chaîne</item>
+        <item quantity="many">%s chaînes</item>
+        <item quantity="other">%s chaînes</item>
+    </plurals>
 </resources>

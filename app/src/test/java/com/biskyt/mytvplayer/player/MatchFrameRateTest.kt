@@ -21,6 +21,8 @@ import com.biskyt.mytvplayer.ui.player.ScreenInfo
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -38,17 +40,32 @@ class MatchFrameRateTest {
 
     /** A player whose video track has [frameRate] (Format.NO_VALUE: not known), as a stream's would. */
     private class VideoPlayer(var frameRate: Float) : SimpleBasePlayer(Looper.getMainLooper()) {
+        var playing = true
+        private var reason = Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST
+
         override fun getState(): State {
             val format = Format.Builder().setSampleMimeType(MimeTypes.VIDEO_H264).setFrameRate(frameRate).build()
             val group = Tracks.Group(TrackGroup(format), false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(true))
             val item = MediaItemData.Builder("video").setTracks(Tracks(listOf(group))).build()
             return State.Builder()
-                .setAvailableCommands(Player.Commands.Builder().addAll(Player.COMMAND_GET_TRACKS).build())
+                .setAvailableCommands(Player.Commands.Builder().addAll(Player.COMMAND_GET_TRACKS, Player.COMMAND_PLAY_PAUSE).build())
                 .setPlaylist(listOf(item))
+                .setPlayWhenReady(playing, reason)
                 .build()
         }
 
-        override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> = Futures.immediateVoidFuture()
+        override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
+            playing = playWhenReady
+            reason = Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST
+            return Futures.immediateVoidFuture()
+        }
+
+        /** Android said that the sound is "becoming noisy" (see FrameRateMatch.pausedBySwitch). */
+        fun becomeNoisy() {
+            playing = false
+            reason = Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY
+            invalidateState()
+        }
 
         fun play(next: Float) {
             frameRate = next
@@ -120,6 +137,40 @@ class MatchFrameRateTest {
         shown(false)
         compose.waitForIdle()
         assertEquals(0, asked)
+    }
+
+    @Test
+    fun `the pause that a change of mode causes does not stop the video, and other pauses do`() {
+        val player = VideoPlayer(25f)
+        show(player, on = true)
+        assertEquals(at50, asked)
+
+        // HDMI connects again with the new mode, and Android says that the sound is "becoming noisy".
+        compose.runOnUiThread { player.becomeNoisy() }
+        compose.waitForIdle()
+        assertTrue("plays on after the change of mode", player.playing)
+
+        // Only the first time: headphones switched off just after it still pause the video.
+        compose.runOnUiThread { player.becomeNoisy() }
+        compose.waitForIdle()
+        assertFalse(player.playing)
+        compose.runOnUiThread { player.play() }
+        compose.waitForIdle()
+
+        // The user's own pause stays.
+        compose.runOnUiThread { player.pause() }
+        compose.waitForIdle()
+        assertFalse(player.playing)
+    }
+
+    @Test
+    fun `without a change of mode, becoming noisy pauses the video as before`() {
+        val player = VideoPlayer(30f)
+        show(player, on = true)
+        assertEquals(0, asked)
+        compose.runOnUiThread { player.becomeNoisy() }
+        compose.waitForIdle()
+        assertFalse(player.playing)
     }
 
     @Test

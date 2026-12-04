@@ -87,6 +87,9 @@ private fun daysFrom(epochMs: Long, now: Long): Long = ChronoUnit.DAYS.between(l
 
 fun formatCount(n: Int): String = "%,d".format(AppText.locale, n)
 
+/** "12.3 s", in the app's language. */
+fun formatSeconds(ms: Long): String = String.format(AppText.locale, "%.1f s", ms / 1000.0)
+
 /** A playback position: "12:34" or "1:02:03". */
 fun formatDuration(ms: Long): String {
     val total = ms.coerceAtLeast(0) / 1000

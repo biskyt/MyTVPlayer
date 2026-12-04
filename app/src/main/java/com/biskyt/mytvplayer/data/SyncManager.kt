@@ -4,6 +4,8 @@ import androidx.annotation.StringRes
 import com.biskyt.mytvplayer.R
 import com.biskyt.mytvplayer.appString
 import com.biskyt.mytvplayer.data.db.CAT_LIVE
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -19,6 +21,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** What a background refresh is doing, for the small status line in the UI. */
 sealed interface SyncState {
@@ -76,7 +79,14 @@ class SyncManager(
     private val vod: VodRepository,
     private val epg: EpgRepository,
     private val settings: SettingsRepository,
-    private val together: () -> Boolean = { false }
+    private val together: () -> Boolean = { false },
+    /**
+     * Waits for a sync between TVs that runs now (see ProgressSync.awaitRunning): it can change the categories to
+     * download.
+     */
+    private val otherTvChoices: suspend () -> Unit = {},
+    /** Keeps how the last run of each part went, for the "Last update" page. */
+    private val stats: UpdateStatsStore? = null
 ) {
     private val mutex = Mutex()
     private val _state = MutableStateFlow<SyncState>(SyncState.Idle)
@@ -93,6 +103,10 @@ class SyncManager(
 
     /** Runs [block] as [part]; it shows its progress with the function that it gets. */
     private suspend fun <T> runPart(part: Part, block: suspend (show: (SyncState) -> Unit) -> T): T = parts.run(part, block)
+
+    /** [block], recorded in [stats] with [record] (see UpdateStatsStore.measure). */
+    private suspend fun <T> measured(record: UpdateStats.(PartStats, T?) -> UpdateStats, block: suspend () -> T): T =
+        if (stats == null) block() else stats.measure(record, block)
 
     init {
         // Not the playlist in use at start: only a switch to another (from any screen), which stops the old one's work.
@@ -153,23 +167,25 @@ class SyncManager(
         val sameTime = p != null && !vod.needsChannelsFirst(p) && together()
         // A failure of one part doesn't stop the other. The first failure shows when both have ended.
         return supervisorScope {
-            val movies = if (sameTime) async { syncVod(playlistId) } else null
+            val movies = if (sameTime) async { syncVod(playlistId, afterOtherTvs = true) } else null
             val guideErrors = try {
                 liveTv(playlistId, p?.name.orEmpty(), includeGuide)
             } finally {
                 movies?.join()
             }
             // Read again (by syncVod): updating the channels stores to the playlist (its account, M3U state).
-            if (movies != null) movies.await() else syncVod(playlistId)
+            if (movies != null) movies.await() else syncVod(playlistId, afterOtherTvs = true)
             guideErrors
         }
     }
 
     /** The channels, then the guide (its channels are matched to them), if [includeGuide]. */
     private suspend fun liveTv(playlistId: Long, name: String, includeGuide: Boolean): Map<Long, String> {
-        runPart(Part.CHANNELS) { show ->
-            show(SyncState.Channels(name, 0))
-            playlists.syncChannels(playlistId) { show(SyncState.Channels(name, it)) }
+        measured({ part, count: Int? -> copy(channels = part.copy(channels = count)) }) {
+            runPart(Part.CHANNELS) { show ->
+                show(SyncState.Channels(name, 0))
+                playlists.syncChannels(playlistId) { show(SyncState.Channels(name, it)) }
+            }
         }
         return if (includeGuide) importGuide(listOf(playlistId)) else emptyMap()
     }
@@ -202,10 +218,24 @@ class SyncManager(
         if (rematch) scope.launch { rematchGuides(playlistId) }
     }
 
-    /** Only movies and series (after their categories change). */
-    fun refreshVod(playlistId: Long): Job = scope.launch {
-        guarded(R.string.data_vod_failed) { ifInUse(playlistId) { syncVod(playlistId) } }
+    /**
+     * Only movies and series (after their categories change). Not when an update of them started after this request:
+     * that update used the categories as they are now.
+     */
+    fun refreshVod(playlistId: Long): Job {
+        val asked = vodTurns.incrementAndGet()
+        return scope.launch {
+            guarded(R.string.data_vod_failed) {
+                ifInUse(playlistId) { if ((vodStarted[playlistId] ?: 0) < asked) syncVod(playlistId) }
+            }
+        }
     }
+
+    /** Counts the requests for movies and series, and the starts of their updates, in one order (see [refreshVod]). */
+    private val vodTurns = AtomicLong()
+
+    /** The turn (see [vodTurns]) when the last update of each playlist's movies and series that ended well started. */
+    private val vodStarted = ConcurrentHashMap<Long, Long>()
 
     /** The playlist whose work is running now, and that work: a switch to another playlist stops it. */
     @Volatile private var running: Pair<Long, Job>? = null
@@ -231,17 +261,48 @@ class SyncManager(
         }
     }
 
-    private suspend fun syncVod(playlistId: Long) {
+    /**
+     * With [afterOtherTvs] (a whole refresh, as when the app opens), it waits first for a sync between TVs that runs: the
+     * categories to download can change with the user's choices on other TVs. Since 1.50.0 movies and series start with
+     * the channels, at the same time as that sync. Not for long: a slow sync must not hold up the updates. A refresh of
+     * movies and series alone (after a change of categories) does not wait: its own change starts a sync too.
+     */
+    private suspend fun syncVod(playlistId: Long, afterOtherTvs: Boolean = false) {
+        if (afterOtherTvs) withTimeoutOrNull(OTHER_TVS_WAIT_MS) { otherTvChoices() }
+        // Before the categories are read: a request made before this is covered by this update, if it ends well.
+        val turn = vodTurns.incrementAndGet()
         val p = playlists.get(playlistId) ?: return
+        // The last count of each list read. A list that did not change is not read again, and has none.
+        var read: VodCount? = null
         // An M3U playlist without movie or series playlists still syncs: to clear any it had before.
-        runPart(Part.VOD) { show ->
-            if (p.hasVod) show(SyncState.Vod(p.name))
-            vod.sync(p) { show(SyncState.Vod(p.name, it)) }
+        measured({ part, _: Unit? -> copy(vod = part.copy(movies = read?.movies, series = read?.series)) }) {
+            runPart(Part.VOD) { show ->
+                // For Xtream, shown once a list starts: not while it waits for its server's other downloads (see ServerSlots).
+                vod.sync(p, onStart = { if (p.hasVod) show(SyncState.Vod(p.name)) }) {
+                    read = it
+                    show(SyncState.Vod(p.name, it))
+                }
+            }
         }
+        vodStarted.merge(playlistId, turn, ::maxOf)
     }
 
-    private suspend fun importGuide(playlistIds: List<Long>, only: Long? = null, outOfDate: Boolean = false) =
-        runPart(Part.GUIDE) { show -> epg.importAll(playlistIds, only, outOfDate) { show(SyncState.Guide(it)) } }
+    private suspend fun importGuide(playlistIds: List<Long>, only: Long? = null, outOfDate: Boolean = false): Map<Long, String> {
+        // The guides read; none when the update found them all up to date, which leaves the last stats as they were.
+        var read: List<Long>? = null
+        return measured({ part, _: Map<Long, String>? ->
+            val ids = read
+            when {
+                ids != null -> copy(guide = part, guides = ids.mapNotNull { id -> epg.times.value[id]?.let { GuideStats(id, it) } })
+                part.failed -> copy(guide = part, guides = emptyList())
+                else -> this
+            }
+        }) {
+            runPart(Part.GUIDE) { show ->
+                epg.importAll(playlistIds, only, outOfDate, onRun = { read = it }) { show(SyncState.Guide(it)) }
+            }
+        }
+    }
 
     /** The playlist in use, if there's one. */
     private suspend fun inUse(): List<Long> = listOfNotNull(settings.current().activePlaylistId.takeIf { it != 0L })
@@ -264,5 +325,10 @@ class SyncManager(
             _state.value = failed
             Result.failure(Exception(failed.message, e))
         }
+    }
+
+    private companion object {
+        /** The longest that movies and series wait for a sync between TVs that runs (see syncVod). */
+        const val OTHER_TVS_WAIT_MS = 20_000L
     }
 }

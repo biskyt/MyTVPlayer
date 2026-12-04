@@ -88,6 +88,7 @@ import com.biskyt.mytvplayer.ui.common.cardColor
 import com.biskyt.mytvplayer.ui.common.formatCount
 import com.biskyt.mytvplayer.ui.common.formatDateTime
 import com.biskyt.mytvplayer.ui.common.formatRange
+import com.biskyt.mytvplayer.ui.common.formatSeconds
 import com.biskyt.mytvplayer.ui.common.guideNowNext
 import com.biskyt.mytvplayer.ui.common.rememberFirstFocus
 import com.biskyt.mytvplayer.ui.common.rememberMinuteClock
@@ -103,7 +104,6 @@ import com.biskyt.mytvplayer.ui.theme.LocalAccent
 import com.biskyt.mytvplayer.ui.theme.LocalFormFactor
 import com.biskyt.mytvplayer.ui.theme.Palette
 import com.biskyt.mytvplayer.ui.theme.bd
-import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
@@ -368,23 +368,23 @@ fun GuideSourcesScreen() {
  */
 @Composable
 private fun UpdateTimes(t: GuideTimes) {
-    val steps = listOfNotNull(
-        t.download?.let { stringResource(R.string.live_guide_time_download, seconds(it)) },
-        t.channels?.let { stringResource(R.string.live_guide_time_channels, seconds(it)) },
-        t.matching?.let { stringResource(R.string.live_guide_time_matching, seconds(it)) },
-        t.programmes?.let { stringResource(R.string.live_guide_time_programmes, seconds(it), seconds(t.saving ?: 0)) },
-    )
-    if (steps.isEmpty()) return
+    val steps = guideSteps(t) ?: return
     Text(
-        stringResource(R.string.live_guide_times, steps.joinToString(" · ")),
+        stringResource(R.string.live_guide_times, steps),
         style = MaterialTheme.typography.bodySmall,
         color = cardColor(Palette.textMuted),
         maxLines = 2
     )
 }
 
-/** "12.3 s", in the language's number format. */
-private fun seconds(ms: Long) = String.format(Locale.getDefault(), "%.1f s", ms / 1000.0)
+/** The steps of [t] that ran, with how long each took (see [UpdateTimes]); null when none ran. */
+@Composable
+internal fun guideSteps(t: GuideTimes): String? = listOfNotNull(
+    t.download?.let { stringResource(R.string.live_guide_time_download, formatSeconds(it)) },
+    t.channels?.let { stringResource(R.string.live_guide_time_channels, formatSeconds(it)) },
+    t.matching?.let { stringResource(R.string.live_guide_time_matching, formatSeconds(it)) },
+    t.programmes?.let { stringResource(R.string.live_guide_time_programmes, formatSeconds(it), formatSeconds(t.saving ?: 0)) },
+).takeIf { it.isNotEmpty() }?.joinToString(" · ")
 
 /** When a guide's programmes end, in the warning colour once that is past: the guide is out of date. */
 @Composable

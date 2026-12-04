@@ -76,7 +76,7 @@ internal class M3uVod(private val db: AppDatabase, private val playlists: Playli
     ): T = if (files.size == urls.size) {
         block(files)
     } else {
-        playlists.withM3u(urls[files.size], proxy = proxy) { withFeeds(urls, proxy, files + it, block) }
+        playlists.withM3u(urls[files.size], proxy = proxy, update = true) { withFeeds(urls, proxy, files + it, block) }
     }
 
     /** Each entry, and whether it's a series episode (else a film). */

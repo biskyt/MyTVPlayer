@@ -78,7 +78,10 @@ class FakeProvider(val now: Long = System.currentTimeMillis()) : Dispatcher() {
     /** The guide (xmltv.php) fails with a server error. */
     var guideFails = false
 
-    /** Runs on the server's thread before the guide is sent: a test can count or hold the guide downloads. */
+    /** The next this many guide downloads fail with a server error, as a provider does with too many connections. */
+    val guideFailures = java.util.concurrent.atomic.AtomicInteger()
+
+    /** Runs on the server's thread before the guide is sent (or refused: [guideFailures]): a test can count or hold the guide downloads. */
     @Volatile var onGuide: () -> Unit = {}
 
     /** Runs on the server's thread before the movie list (get_vod_streams) is sent: a test can hold it. */
@@ -209,6 +212,8 @@ class FakeProvider(val now: Long = System.currentTimeMillis()) : Dispatcher() {
             guideFails && url.encodedPath.endsWith("xmltv.php") -> MockResponse().setResponseCode(500)
             url.encodedPath.endsWith("xmltv.php") -> {
                 onGuide()
+                // After onGuide: a test can count it as a download that started.
+                if (guideFailures.getAndUpdate { maxOf(it - 1, 0) } > 0) return MockResponse().setResponseCode(500)
                 // Like real servers: a version tag, and "not modified" when the guide asked for hasn't changed.
                 val guide = xmltv()
                 val tag = "\"${guide.hashCode()}\""

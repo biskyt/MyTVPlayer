@@ -3,6 +3,13 @@
 Each version's section becomes its GitHub release notes, so it is written for the people using the app: plain
 English, one bullet of one sentence per change.
 
+## 1.51.0
+- Movies and series no longer load two times when the app opens with the sync between TVs on.
+- With frame-rate matching on, a film or episode that changes the screen's rate no longer starts paused.
+- Misc settings has a new Last update page.
+- An update downloads at most three lists or guides at the same time from one server.
+- A list or guide that fails to download tries again after the other downloads from its server end.
+
 ## 1.50.0
 - Movies and series update at the same time as the channels on a device with enough cores and memory.
 - The update message shows each update that runs at the same time.
