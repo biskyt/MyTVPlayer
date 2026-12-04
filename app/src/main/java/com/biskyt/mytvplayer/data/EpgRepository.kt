@@ -420,7 +420,7 @@ class EpgRepository(
         // The proxy of each guide: a provider's guide goes through its playlist's proxy, if it has one.
         val proxyOf = sources.associate { s -> s.id to s.playlistId?.let { db.playlists().get(it) }?.proxy }
         val results = coroutineScope {
-            sources.groupBy { downloadGroup(it, proxyOf[it.id]) }.values.map { group ->
+            downloadGroups(sources).map { group ->
                 async {
                     group.map { s -> s to slots.withPermit { lead.run(s.id) { load(s, proxyOf[s.id], channelReads, it) } } }
                 }
@@ -444,16 +444,6 @@ class EpgRepository(
             else -> MatchScope.NEW
         }
         return Downloads(fresh, scope)
-    }
-
-    /**
-     * The guides of one group download one at a time: those from one server (its host and port), and those that go
-     * through one proxy. Java keeps one SOCKS login for each proxy address (see SocksLogins), so two playlists with the
-     * same proxy and different logins must not download at the same time.
-     */
-    private fun downloadGroup(s: EpgSourceEntity, proxy: ProxySettings?): String {
-        if (proxy?.valid == true) return "proxy ${proxy.host.lowercase()}:${proxy.port}"
-        return s.url.toHttpUrlOrNull()?.let { "${it.host}:${it.port}" } ?: s.url
     }
 
     /**
@@ -984,3 +974,11 @@ class EpgRepository(
         const val PARALLEL_DOWNLOADS = 3
     }
 }
+
+/**
+ * Puts [sources] in groups whose guides download one at a time: those from one server (its host and port). A guide
+ * through a proxy is grouped by its own server too, so a fast proxy gets the full gain. Two playlists on one SOCKS proxy
+ * with different logins can send each other's login at any time (see SocksLogins), so the groups do not try to prevent it.
+ */
+internal fun downloadGroups(sources: List<EpgSourceEntity>): Collection<List<EpgSourceEntity>> =
+    sources.groupBy { s -> s.url.toHttpUrlOrNull()?.let { "${it.host}:${it.port}" } ?: s.url }.values
