@@ -13,6 +13,7 @@ import com.biskyt.mytvplayer.core.epg.XmltvChannel
 import com.biskyt.mytvplayer.core.epg.XmltvParser
 import com.biskyt.mytvplayer.core.epg.XmltvProgramme
 import com.biskyt.mytvplayer.core.net.ProxyClients
+import com.biskyt.mytvplayer.core.net.ProxySettings
 import com.biskyt.mytvplayer.data.db.AppDatabase
 import com.biskyt.mytvplayer.data.db.ChannelEpgMappingEntity
 import com.biskyt.mytvplayer.data.db.ChannelProgramme
@@ -27,6 +28,7 @@ import java.io.BufferedInputStream
 import java.io.File
 import java.io.InputStream
 import java.net.HttpURLConnection
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.Deflater
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
@@ -35,6 +37,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -43,8 +48,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
@@ -129,7 +137,7 @@ class EpgRepository(
 
     private suspend fun matcher(playlistId: Long): ChannelMatcher = matcherCache?.takeIf { it.first == playlistId }?.second
         ?: run {
-            val generation = matcherGeneration
+            val generation = matcherGeneration.get()
             // The user's order of guides, once they have set one (see moveSource); until then, the best match wins.
             val ordered = epg.links(playlistId).any { it.position != 0 }
             val rank = if (ordered) epg.guideOrder(playlistId).withIndex().associate { it.value to it.index } else emptyMap()
@@ -142,12 +150,12 @@ class EpgRepository(
                 }
             ) { rank[it] ?: 0 }
             // Not kept if it was let go while being built: it may hold the guides or their order from before.
-            if (generation == matcherGeneration) matcherCache = playlistId to matcher
+            if (generation == matcherGeneration.get()) matcherCache = playlistId to matcher
             matcher
         }
 
     /** Counts each [releaseMatcher]. */
-    @Volatile private var matcherGeneration = 0
+    private val matcherGeneration = AtomicInteger()
 
     fun observeSources() = epg.observeSources()
 
@@ -395,19 +403,35 @@ class EpgRepository(
     /** What [downloadAll] found: the sources downloaded anew, and how much matching that calls for. */
     private class Downloads(val fresh: Set<Long>, val scope: MatchScope)
 
-    /** Downloads [sources] and reads their channels, adding each failure to [errors]. */
+    /**
+     * Downloads [sources] and reads their channels, adding each failure to [errors]. Guides from different servers
+     * download at the same time, at most [PARALLEL_DOWNLOADS]: a guide server often sends more slowly than the TV can
+     * receive. Guides from the same server download one after the other, so that a provider's server gets one request
+     * at a time. The channel lists are read one guide at a time, to keep the memory and the CPU that they use as before.
+     */
     private suspend fun downloadAll(
         sources: List<EpgSourceEntity>,
         errors: MutableMap<Long, String>,
         onProgress: (GuideStep) -> Unit
     ): Downloads {
+        val slots = Semaphore(PARALLEL_DOWNLOADS)
+        val channelReads = Mutex()
+        val lead = LeadProgress(onProgress)
+        // The proxy of each guide: a provider's guide goes through its playlist's proxy, if it has one.
+        val proxyOf = sources.associate { s -> s.id to s.playlistId?.let { db.playlists().get(it) }?.proxy }
+        val results = coroutineScope {
+            sources.groupBy { downloadGroup(it, proxyOf[it.id]) }.values.map { group ->
+                async {
+                    group.map { s -> s to slots.withPermit { lead.run(s.id) { load(s, proxyOf[s.id], channelReads, it) } } }
+                }
+            }.awaitAll().flatten()
+        }
         // Everything is matched again only when a guide loads for the first time; otherwise matches are kept, and
         // channels without one are tried again only if a guide's channel list changed.
         var firstLoad = false
         var guideChanged = false
         val fresh = HashSet<Long>()
-        for (s in sources) {
-            val result = load(s, onProgress)
+        for ((s, result) in results) {
             result.exceptionOrNull()?.let { errors[s.id] = describe(it) }
             val count = result.getOrNull() ?: continue // failed, or not changed on the server
             fresh += s.id
@@ -420,6 +444,43 @@ class EpgRepository(
             else -> MatchScope.NEW
         }
         return Downloads(fresh, scope)
+    }
+
+    /**
+     * The guides of one group download one at a time: those from one server (its host and port), and those that go
+     * through one proxy. Java keeps one SOCKS login for each proxy address (see SocksLogins), so two playlists with the
+     * same proxy and different logins must not download at the same time.
+     */
+    private fun downloadGroup(s: EpgSourceEntity, proxy: ProxySettings?): String {
+        if (proxy?.valid == true) return "proxy ${proxy.host.lowercase()}:${proxy.port}"
+        return s.url.toHttpUrlOrNull()?.let { "${it.host}:${it.port}" } ?: s.url
+    }
+
+    /**
+     * Shows the steps of one guide at a time while several download: the first of those still running. When it ends, the
+     * last step of the next one shows. Otherwise the message would change between the guides many times a second.
+     */
+    private class LeadProgress(private val onProgress: (GuideStep) -> Unit) {
+        /** The last step of each guide running, in the order they started. */
+        private val running = LinkedHashMap<Long, GuideStep?>()
+
+        suspend fun <T> run(id: Long, block: suspend ((GuideStep) -> Unit) -> T): T {
+            synchronized(running) { running[id] = null }
+            try {
+                return block { step ->
+                    synchronized(running) {
+                        running[id] = step
+                        if (running.keys.first() == id) onProgress(step)
+                    }
+                }
+            } finally {
+                synchronized(running) {
+                    val wasLead = running.keys.first() == id
+                    running -= id
+                    if (wasLead) running.values.firstOrNull()?.let(onProgress)
+                }
+            }
+        }
     }
 
     /** All of a source's programmes are read if it was just downloaded, or those stored are running short. */
@@ -482,22 +543,32 @@ class EpgRepository(
      * Downloads one source and reads its channels: their number, null if the file hadn't changed on the server (nothing
      * is read again), or why it failed (also stored with the source).
      */
-    private suspend fun load(s: EpgSourceEntity, onProgress: (GuideStep) -> Unit): Result<Int?> {
+    private suspend fun load(
+        s: EpgSourceEntity,
+        proxy: ProxySettings?,
+        channelReads: Mutex,
+        onProgress: (GuideStep) -> Unit
+    ): Result<Int?> {
         onProgress(GuideStep.Downloading(s.name))
         val result = runCatching {
-            val client = proxies.forProxy(s.playlistId?.let { db.playlists().get(it) }?.proxy)
+            val client = proxies.forProxy(proxy)
             val started = System.currentTimeMillis()
             val tags = download(s, client) { percent -> onProgress(GuideStep.Downloading(s.name, percent / 100f)) }
             val downloaded = System.currentTimeMillis()
             time(s.id) { it.copy(download = downloaded - started) }
             if (tags == null) return@runCatching null
-            onProgress(GuideStep.Reading(s.name))
-            // The tags only once the file has read well: a bad copy is fetched again next time, not kept as unchanged.
-            importChannels(s).also {
-                metaFile(s.id).writeText(tags)
-                time(s.id) { t -> t.copy(channels = System.currentTimeMillis() - downloaded) }
+            channelReads.withLock {
+                onProgress(GuideStep.Reading(s.name))
+                val read = System.currentTimeMillis()
+                // The tags only once the file has read well: a bad copy is fetched again next time, not kept as unchanged.
+                importChannels(s).also {
+                    metaFile(s.id).writeText(tags)
+                    time(s.id) { t -> t.copy(channels = System.currentTimeMillis() - read) }
+                }
             }
         }
+        // A cancelled update is not this guide's failure: it is not saved as its error.
+        result.exceptionOrNull()?.let { if (it is CancellationException) throw it }
         if (result.getOrNull() == null && result.isSuccess) {
             if (s.lastError != null) epg.setSourceError(s.id, null)
             return result
@@ -557,7 +628,7 @@ class EpgRepository(
     }
 
     fun releaseMatcher() {
-        matcherGeneration++
+        matcherGeneration.incrementAndGet()
         matcherCache = null
     }
 
@@ -908,5 +979,8 @@ class EpgRepository(
         const val MAX_CATCHUP_DAYS = 7
         const val KEEP_FUTURE_MS = GUIDE_DAYS_AHEAD * DAY_MS
         const val REMAP_DEBOUNCE_MS = 1_500L
+
+        /** The most guides that download at the same time, each from its own server. */
+        const val PARALLEL_DOWNLOADS = 3
     }
 }

@@ -78,6 +78,9 @@ class FakeProvider(val now: Long = System.currentTimeMillis()) : Dispatcher() {
     /** The guide (xmltv.php) fails with a server error. */
     var guideFails = false
 
+    /** Runs on the server's thread before the guide is sent: a test can count or hold the guide downloads. */
+    @Volatile var onGuide: () -> Unit = {}
+
     /** A panel that serves M3U playlists but refuses Xtream logins. */
     var loginsRefused = false
 
@@ -202,6 +205,7 @@ class FakeProvider(val now: Long = System.currentTimeMillis()) : Dispatcher() {
         return when {
             guideFails && url.encodedPath.endsWith("xmltv.php") -> MockResponse().setResponseCode(500)
             url.encodedPath.endsWith("xmltv.php") -> {
+                onGuide()
                 // Like real servers: a version tag, and "not modified" when the guide asked for hasn't changed.
                 val guide = xmltv()
                 val tag = "\"${guide.hashCode()}\""
