@@ -10,6 +10,7 @@ import com.biskyt.mytvplayer.testutil.TestApp
 import com.biskyt.mytvplayer.testutil.createUiComposeRule
 import com.biskyt.mytvplayer.testutil.waitAdvancingClock
 import com.biskyt.mytvplayer.testutil.waitForText
+import com.biskyt.mytvplayer.ui.common.SyncStep
 import com.biskyt.mytvplayer.ui.common.SyncText
 import com.biskyt.mytvplayer.ui.common.SyncToast
 import com.biskyt.mytvplayer.ui.common.syncText
@@ -86,10 +87,14 @@ class SyncToastUiTest {
         assertEquals(SyncText("Updating channels…", "Home TV"), syncText(SyncState.Channels("Home TV", 0)))
         assertEquals(SyncText("Updating movies and series…", "Home TV: 1,234 loaded"), syncText(SyncState.Vod("Home TV", 1_234)))
         assertEquals(
-            SyncText("Updating the guide…", "Matching channels… 5 of 20", 0.25f),
+            SyncText("Updating the guide…", listOf(SyncStep("Matching channels… 5 of 20", 0.25f))),
             syncText(SyncState.Guide(GuideStep.Matching(5, 20)))
         )
         assertEquals("Loading programmes from the guide…", syncText(SyncState.Guide(GuideStep.Loading(null)))!!.detail)
+        assertEquals(
+            SyncText("Updating the guide…", listOf(SyncStep("Downloading UK…", 0.5f), SyncStep("Downloading US…"))),
+            syncText(SyncState.Guide(GuideStep.Together(listOf(GuideStep.Downloading("UK", 0.5f), GuideStep.Downloading("US")))))
+        )
         assertEquals(null, syncText(SyncState.Idle))
         // A playlist gone meanwhile: no empty line.
         assertEquals(null, syncText(SyncState.Channels("", 0))!!.detail)

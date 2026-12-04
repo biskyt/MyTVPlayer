@@ -53,6 +53,11 @@ sealed interface GuideStep {
 
     /** Loading programmes from [guide] (null: from the guide, unnamed). */
     data class Loading(val guide: String?, override val fraction: Float? = null) : GuideStep
+
+    /** The [steps] of the guides that download at the same time, in the order they started. */
+    data class Together(val steps: List<GuideStep>) : GuideStep {
+        override val fraction: Float? get() = null
+    }
 }
 
 /**
