@@ -57,6 +57,8 @@ class UpdateStatsTest {
         assertFalse(channels.failed)
         val vod = s.vod!!
         assertTrue("movies and series read: $vod", (vod.movies ?: 0) > 0 && (vod.series ?: 0) > 0)
+        assertNotNull("the channels' download time: $channels", channels.downloadMs)
+        assertNotNull("the movie and series download time: $vod", vod.downloadMs)
         assertNotNull(s.guide)
         assertTrue("each guide's steps: ${s.guides}", s.guides.isNotEmpty() && s.guides.all { it.times.download != null })
         assertEquals("after a restart", s, UpdateStatsStore(dir.root).stats.value)

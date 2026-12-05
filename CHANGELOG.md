@@ -3,6 +3,10 @@
 Each version's section becomes its GitHub release notes, so it is written for the people using the app: plain
 English, one bullet of one sentence per change.
 
+## 1.55.0
+- The update progress says when the channels, films and series download.
+- The Last update page shows how long each download took.
+
 ## 1.54.0
 - After a pause in live TV, skip forward goes back to live.
 - On a channel with catch-up, skipping after a pause starts from where the picture is, not from now.

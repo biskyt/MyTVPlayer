@@ -18,6 +18,7 @@ import kotlinx.serialization.json.Json
  * The last run of one part of an update: when it started ([startedAt], epoch ms), how long it took ([ms]) and what it
  * loaded. [channels] is for the channels. [movies] and [series] are for the movies and series: null when the lists
  * were not read again, because they did not change. [failed] is true when the part stopped with an error.
+ * [downloadMs] is how long the part's lists took to download (null: not timed, as before 1.55.0).
  */
 @Serializable
 data class PartStats(
@@ -27,6 +28,7 @@ data class PartStats(
     val movies: Int? = null,
     val series: Int? = null,
     val failed: Boolean = false,
+    val downloadMs: Long? = null,
 )
 
 /** How long one guide's steps took in its last update. The page shows the source's name and lastError. */

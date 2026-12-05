@@ -227,6 +227,8 @@ These are built in already. Keep them when changing the areas they cover.
   - With focus on the switcher, a card under it shows every task that runs (each guide too). Focus stays on the
     switcher.
   - On a phone, a line at the bottom opens the same details on a sheet.
+  - It always says what each task does (the owner, 2026-12-05): "downloading" while a list downloads, then the count
+    read. A list that waits for its server's other downloads has no line (`ListStep`).
   - It never takes focus, never moves the layout, and is hidden during playback. A run that starts during playback
     does not flash.
 - **Audio passthrough** (Dolby Atmos and other surround formats go to the soundbar or TV) is on by default, with a

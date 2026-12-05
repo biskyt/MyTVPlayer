@@ -133,6 +133,11 @@
     <!-- Movies and series load at the same time, each on its own line: %1$s is how many have loaded so far -->
     <string name="common_sync_movies_loaded">Movies: %1$s loaded</string>
     <string name="common_sync_series_loaded">Series: %1$s loaded</string>
+    <!-- While the channel list downloads: %1$s is the playlist's name -->
+    <string name="common_sync_channels_downloading">%1$s: downloading…</string>
+    <!-- While the movie list, or the series list, downloads -->
+    <string name="common_sync_movies_downloading">Movies: downloading…</string>
+    <string name="common_sync_series_downloading">Series: downloading…</string>
     <!-- Box above the list of categories (Live TV, Movies, Series) that filters it by name. -->
     <string name="common_filter_categories">Filter categories</string>
     <!-- A TV programme its guide gave no title. -->

@@ -17,6 +17,8 @@ import androidx.tv.material3.MaterialTheme
 import com.biskyt.mytvplayer.R
 import com.biskyt.mytvplayer.data.ChannelFilter
 import com.biskyt.mytvplayer.data.GuideStep
+import com.biskyt.mytvplayer.data.ListCount
+import com.biskyt.mytvplayer.data.ListStep
 import com.biskyt.mytvplayer.data.SyncState
 import com.biskyt.mytvplayer.data.VodCount
 import com.biskyt.mytvplayer.testutil.TestApp
@@ -165,11 +167,11 @@ class UpdateStatusUiTest {
     @Test
     fun `with focus on the switcher, the card shows every task, and never takes focus`() {
         val status = UpdateStatus(playing = { false })
-        status.show(SyncState.Together(listOf(SyncState.Channels("Home TV", 1_234), SyncState.Vod("Home TV", VodCount(500, 20)))))
+        status.show(SyncState.Together(listOf(SyncState.Channels("Home TV", 1_234), SyncState.Vod("Home TV", reading(500, 20)))))
         show(status)
         assertFalse(shown("Movies and series"))
         compose.runOnUiThread {
-            status.show(SyncState.Together(listOf(SyncState.Vod("Home TV", VodCount(500, 20)), guides)))
+            status.show(SyncState.Together(listOf(SyncState.Vod("Home TV", reading(500, 20)), guides)))
             status.focused = true
         }
         compose.waitForText("Movies and series")
@@ -232,12 +234,30 @@ class UpdateStatusUiTest {
         assertEquals(SyncText("Updating movies and series…", "Home TV"), syncText(SyncState.Vod("Home TV")))
         assertEquals(
             SyncText("Updating movies and series…", listOf(SyncStep("Movies: 1,234 loaded"), SyncStep("Series: 56 loaded"))),
-            syncText(SyncState.Vod("Home TV", VodCount(1_234, 56)))
+            syncText(SyncState.Vod("Home TV", reading(1_234, 56)))
         )
-        // No line for a kind with none loaded yet (series load after movies from an M3U playlist).
+        // While a list downloads, its line says so: never only the playlist's name (the owner, 2026-12-05).
+        assertEquals(
+            SyncText("Updating channels…", "Home TV: downloading…"),
+            syncText(SyncState.Channels("Home TV", 0, downloading = true))
+        )
+        assertEquals(
+            SyncText("Updating movies and series…", listOf(SyncStep("Movies: 1,234 loaded"), SyncStep("Series: downloading…"))),
+            syncText(SyncState.Vod("Home TV", VodCount(ListCount(ListStep.READING, 1_234), ListCount(ListStep.DOWNLOADING))))
+        )
+        // No line for a list that waits for its server, is read with none counted yet, or ended with none.
         assertEquals(
             SyncText("Updating movies and series…", listOf(SyncStep("Movies: 1,234 loaded"))),
-            syncText(SyncState.Vod("Home TV", VodCount(movies = 1_234)))
+            syncText(SyncState.Vod("Home TV", VodCount(ListCount(ListStep.READING, 1_234), ListCount(ListStep.READING))))
+        )
+        // With no line while a list is read: that the playlist is read.
+        assertEquals(
+            SyncText("Updating movies and series…", "Reading Home TV…"),
+            syncText(SyncState.Vod("Home TV", VodCount(ListCount(ListStep.READING), ListCount(ListStep.WAITING))))
+        )
+        assertEquals(
+            SyncText("Updating movies and series…", listOf(SyncStep("Series: 56 loaded"))),
+            syncText(SyncState.Vod("Home TV", VodCount(ListCount(ListStep.DONE, 0), ListCount(ListStep.DONE, 56))))
         )
         // Updates at the same time: each in its own words.
         assertEquals(
@@ -257,4 +277,7 @@ class UpdateStatusUiTest {
         // A playlist gone meanwhile: no empty line.
         assertEquals(null, syncText(SyncState.Channels("", 0))!!.detail)
     }
+
+    /** Both lists read, with these counts. */
+    private fun reading(movies: Int, series: Int) = VodCount(ListCount(ListStep.READING, movies), ListCount(ListStep.READING, series))
 }

@@ -28,8 +28,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 sealed interface SyncState {
     data object Idle : SyncState
 
-    /** [playlist]'s channels, [loaded] so far. */
-    data class Channels(val playlist: String, val loaded: Int) : SyncState
+    /** [playlist]'s channels, [loaded] so far; [downloading] while their list downloads. */
+    data class Channels(val playlist: String, val loaded: Int, val downloading: Boolean = false) : SyncState
 
     /** [playlist]'s movies and series, [loaded] so far of each. */
     data class Vod(val playlist: String, val loaded: VodCount = VodCount()) : SyncState
@@ -190,10 +190,14 @@ class SyncManager(
     private suspend fun channels(playlistId: Long, name: String) {
         // Before the categories are read: a request made before this is covered by this update, if it ends well.
         val turn = turns.incrementAndGet()
-        measured({ part, count: Int? -> copy(channels = part.copy(channels = count)) }) {
+        var took: Long? = null
+        measured({ part, count: Int? -> copy(channels = part.copy(channels = count, downloadMs = took)) }) {
             runPart(Part.CHANNELS) { show ->
-                show(SyncState.Channels(name, 0))
-                playlists.syncChannels(playlistId) { show(SyncState.Channels(name, it)) }
+                show(SyncState.Channels(name, 0, downloading = true))
+                playlists.syncChannels(playlistId, onDownloaded = { ms ->
+                    took = ms
+                    show(SyncState.Channels(name, 0))
+                }) { show(SyncState.Channels(name, it)) }
             }
         }
         started.merge(playlistId to Part.CHANNELS, turn, ::maxOf)
@@ -305,7 +309,9 @@ class SyncManager(
         // The last count of each list read. A list that did not change is not read again, and has none.
         var read: VodCount? = null
         // An M3U playlist without movie or series playlists still syncs: to clear any it had before.
-        measured({ part, _: Unit? -> copy(vod = part.copy(movies = read?.movies, series = read?.series)) }) {
+        measured({ part, took: Long? ->
+            copy(vod = part.copy(movies = read?.movies?.count, series = read?.series?.count, downloadMs = took))
+        }) {
             runPart(Part.VOD) { show ->
                 // For Xtream, shown once a list starts: not while it waits for its server's other downloads (see ServerSlots).
                 vod.sync(p, onStart = { if (p.hasVod) show(SyncState.Vod(p.name)) }) {

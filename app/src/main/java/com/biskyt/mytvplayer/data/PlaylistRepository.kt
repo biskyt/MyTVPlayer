@@ -286,18 +286,23 @@ class PlaylistRepository(
 
     /**
      * Downloads the channels of included categories. Only a few categories → one request each;
-     * otherwise one full request, dropping excluded rows as they stream in. Returns the channel count.
+     * otherwise one full request, dropping excluded rows as they stream in. Returns the channel count. [onDownloaded]
+     * runs when the list has downloaded, before it is read: with how long that took (null: not known).
      */
-    suspend fun syncChannels(playlistId: Long, onProgress: (Int) -> Unit = {}): Int {
+    suspend fun syncChannels(playlistId: Long, onDownloaded: (Long?) -> Unit = {}, onProgress: (Int) -> Unit = {}): Int {
         val p = playlists.get(playlistId) ?: return 0
         // Alongside the download: a slow account answer mustn't hold up the channels.
         return coroutineScope {
             launch { serverSlots.withSlot(p.server) { refreshAccount(p) } }
-            if (p.isM3u) syncM3u(p, onProgress) else serverSlots.withSlot(p.server) { syncXtream(p, playlistId, onProgress) }
+            if (p.isM3u) {
+                syncM3u(p, onDownloaded, onProgress)
+            } else {
+                serverSlots.withSlot(p.server) { syncXtream(p, playlistId, onDownloaded, onProgress) }
+            }
         }
     }
 
-    private suspend fun syncXtream(p: PlaylistEntity, playlistId: Long, onProgress: (Int) -> Unit): Int {
+    private suspend fun syncXtream(p: PlaylistEntity, playlistId: Long, onDownloaded: (Long?) -> Unit, onProgress: (Int) -> Unit): Int {
         val client = client(p)
         val categoriesChanged = refreshCategories(playlistId)
         val out = ChannelWriter(playlistId, onProgress)
@@ -307,7 +312,8 @@ class PlaylistRepository(
             client,
             XtreamList.LIVE,
             client::liveStreams,
-            XtreamLiveStream::categoryId
+            XtreamLiveStream::categoryId,
+            onDownloaded
         ) { s ->
             out.add(
                 ChannelEntity(
@@ -328,8 +334,8 @@ class PlaylistRepository(
      * categories) and the channels of included groups. Channel ids are derived from the guide id and name so
      * favourites and the user's choices survive providers rewriting stream URLs.
      */
-    private suspend fun syncM3u(p: PlaylistEntity, onProgress: (Int) -> Unit): Int =
-        withM3u(p.server, p.lastSyncAt == 0L, p.proxy, update = true) { file ->
+    private suspend fun syncM3u(p: PlaylistEntity, onDownloaded: (Long?) -> Unit, onProgress: (Int) -> Unit): Int =
+        withM3u(p.server, p.lastSyncAt == 0L, p.proxy, update = true, onDownloaded) { file ->
             var known = categories.all(p.id, CAT_LIVE)
             if (known.isEmpty()) {
                 // Not normally reached (adding a playlist stores its groups), but the defaults need every group up front.
@@ -417,21 +423,34 @@ class PlaylistRepository(
      * instead, so adding a playlist and then loading its channels downloads it once. Each download goes to its own
      * temp file and is then swapped in whole, so concurrent readers never see a half-written file. An update's download
      * ([update]) counts towards its server's downloads and tries again once if it fails (see ServerSlots).
+     * [onDownloaded] runs before [block]: with how long the download took (with a failed try, both tries), or null when
+     * a copy was used.
      */
+    @Suppress("LongParameterList") // all but the url and the block have defaults
     suspend fun <T> withM3u(
         url: String,
         reuse: Boolean = false,
         proxy: ProxySettings? = null,
         update: Boolean = false,
+        onDownloaded: (Long?) -> Unit = {},
         block: suspend (File) -> T
     ): T = withContext(Dispatchers.IO) {
         prepareWorkDir()
         val now = System.currentTimeMillis()
         val cached = File(workDir, "playlist-${stableId(url)}.m3u")
+        var took: Long? = null
         if (!reuse || !cached.exists() || now - cached.lastModified() > REUSE_DOWNLOAD_MS) {
             val temp = File.createTempFile("download", ".tmp", workDir)
             try {
-                val download = suspend { fetch(url, proxy) { body -> temp.outputStream().use { body.byteStream().copyTo(it) } } }
+                // Timed inside the server's slot: not the wait for its other downloads. A try that fails counts too.
+                val download = suspend {
+                    val start = System.currentTimeMillis()
+                    try {
+                        fetch(url, proxy) { body -> temp.outputStream().use { body.byteStream().copyTo(it) } }
+                    } finally {
+                        took = (took ?: 0) + System.currentTimeMillis() - start
+                    }
+                }
                 if (update) serverSlots.withSlot(url, block = download) else download()
                 temp.bufferedReader().use { checkPlaylist(it) }
                 if (!temp.renameTo(cached)) throw XtreamException(appString(R.string.data_playlist_save_failed))
@@ -439,6 +458,7 @@ class PlaylistRepository(
                 temp.delete()
             }
         }
+        onDownloaded(took)
         block(cached)
     }
 

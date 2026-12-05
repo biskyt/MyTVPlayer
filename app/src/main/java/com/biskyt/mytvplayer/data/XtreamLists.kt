@@ -10,6 +10,7 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.nio.ByteBuffer
 import java.security.MessageDigest
+import kotlin.system.measureTimeMillis
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -40,7 +41,9 @@ class XtreamLists(
 ) {
     /**
      * Reads the items of [type] in the included categories from [list], with [read], and gives each to [onItem]. Returns
-     * the key to [save] once the items are written, or null when nothing changed (nothing is read then).
+     * the key to [save] once the items are written, or null when nothing changed (nothing is read then). [onDownloaded]
+     * runs once the download ends, before any item is read: with how long the download took, or null when the list is
+     * read as it downloads (too little space for its files).
      */
     @Suppress("LongParameterList") // the kinds of list differ only in these
     suspend fun <T> readIfChanged(
@@ -50,6 +53,7 @@ class XtreamLists(
         list: XtreamList,
         read: suspend (InputStream, suspend (T) -> Unit) -> Int,
         categoryOf: (T) -> String,
+        onDownloaded: (Long?) -> Unit = {},
         onItem: suspend (T) -> Unit
     ): ListKey? {
         val requests = categoryStore.requests(playlistId, type)
@@ -59,13 +63,17 @@ class XtreamLists(
         val readIncluded: suspend (T) -> Unit = { item -> if (categoryOf(item) in included) onItem(item) }
         val files = mutableListOf<File>()
         try {
-            val parts = try {
-                download(client, list, categories, files)
-            } catch (_: NoSpace) {
-                // Give the space back before the lists are read again from the network.
-                deleteAll(files)
-                null
+            var parts: List<String>? = null
+            val took = measureTimeMillis {
+                parts = try {
+                    download(client, list, categories, files)
+                } catch (_: NoSpace) {
+                    // Give the space back before the lists are read again from the network.
+                    deleteAll(files)
+                    null
+                }
             }
+            onDownloaded(took.takeIf { parts != null })
             if (parts == null) {
                 sums.forget(playlistId, type)
                 categories.forEach { category -> client.fetch(list, category) { read(it, readIncluded) } }
