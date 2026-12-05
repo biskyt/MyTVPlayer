@@ -46,12 +46,22 @@ internal class M3uVod(private val db: AppDatabase, private val playlists: Playli
     suspend fun episodeUrl(playlistId: Long, episodeId: Long): String =
         vod.episode(playlistId, episodeId)?.streamUrl ?: throw IOException(appString(R.string.data_episode_gone))
 
-    suspend fun sync(p: PlaylistEntity, onProgress: (VodCount) -> Unit) {
+    /**
+     * Updates the movies and series from the playlist's movie and series playlists. Both lists come from the same files,
+     * so they share each step. Returns how long the downloads took, one after the other (null: none downloaded).
+     */
+    suspend fun sync(p: PlaylistEntity, onProgress: (VodCount) -> Unit): Long? {
         val movies = p.moviesUrl?.trim().orEmpty()
         val series = p.seriesUrl?.trim().orEmpty()
         val urls = listOf(movies, series).filter { it.isNotEmpty() }.distinct()
-        if (urls.isEmpty()) return clear(p)
-        withFeeds(urls, p.proxy) { files ->
+        if (urls.isEmpty()) {
+            clear(p)
+            return null
+        }
+        var took: Long? = null
+        onProgress(both(ListStep.DOWNLOADING))
+        withFeeds(urls, p.proxy, onDownloaded = { ms -> if (ms != null) took = (took ?: 0) + ms }) { files ->
+            onProgress(both(ListStep.READING))
             val feeds = urls.zip(files) { url, file -> Feed(file, seriesOnly = url == series && url != movies) }
             // Unchanged playlists and choices: nothing to do, and nothing parsed to find that out.
             val contents = checksum(movies, series, files)
@@ -63,20 +73,26 @@ internal class M3uVod(private val db: AppDatabase, private val playlists: Playli
             // Of the choices loaded: one changed meanwhile then differs, so the next update loads again.
             db.playlists().setVodFeedHash(p.id, fingerprint(contents, movieCats, seriesCats))
         }
+        return took
     }
+
+    private fun both(step: ListStep) = VodCount(ListCount(step), ListCount(step))
 
     private class Feed(val file: File, val seriesOnly: Boolean)
 
-    /** Runs [block] with every playlist downloaded (each kept until it ends). */
+    /** Runs [block] with every playlist downloaded (each kept until it ends). [onDownloaded] gets each download's time. */
     private suspend fun <T> withFeeds(
         urls: List<String>,
         proxy: ProxySettings?,
         files: List<File> = emptyList(),
+        onDownloaded: (Long?) -> Unit,
         block: suspend (List<File>) -> T
     ): T = if (files.size == urls.size) {
         block(files)
     } else {
-        playlists.withM3u(urls[files.size], proxy = proxy, update = true) { withFeeds(urls, proxy, files + it, block) }
+        playlists.withM3u(urls[files.size], proxy = proxy, update = true, onDownloaded = onDownloaded) {
+            withFeeds(urls, proxy, files + it, onDownloaded, block)
+        }
     }
 
     /** Each entry, and whether it's a series episode (else a film). */
@@ -113,8 +129,14 @@ internal class M3uVod(private val db: AppDatabase, private val playlists: Playli
         seriesCats: Set<String>,
         onProgress: (VodCount) -> Unit
     ) {
-        val movies = db.movieRows(playlistId) { onProgress(VodCount(movies = it)) }
-        val series = db.seriesRows(playlistId) { onProgress(VodCount(movies.count, it)) }
+        // Both lists are read in this one pass, so each count is told with the other's last.
+        var now = both(ListStep.READING)
+        fun tell(movies: Boolean, count: Int) {
+            now = now.with(movies) { it.copy(count = count) }
+            onProgress(now)
+        }
+        val movies = db.movieRows(playlistId) { tell(movies = true, it) }
+        val series = db.seriesRows(playlistId) { tell(movies = false, it) }
         val episodes = db.episodeRows(playlistId)
         // Ids come from names, like M3U channels', so favourites and progress survive providers rewriting addresses.
         val ids = HashSet<Long>()

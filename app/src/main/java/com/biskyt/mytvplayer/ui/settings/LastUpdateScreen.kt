@@ -80,13 +80,17 @@ fun LastUpdateScreen() {
     }
 }
 
-/** A part: when it started and how long it took, then [loaded] (what it read) or that it failed. */
+/**
+ * A part: when it started, how long it took and how long its download took (as a guide's steps show it), then [loaded]
+ * (what it read) or that it failed.
+ */
 @Composable
 private fun PartRow(label: String, part: PartStats, loaded: String?, first: Boolean) {
     val outcome = if (part.failed) stringResource(R.string.settings_last_update_failed) else loaded
-    val help = listOfNotNull(
+    val took = listOfNotNull(
         stringResource(R.string.settings_last_update_part, formatDateTime(part.startedAt), formatSeconds(part.ms)),
-        outcome
-    ).joinToString("\n")
+        part.downloadMs?.let { stringResource(R.string.live_guide_time_download, formatSeconds(it)) }
+    ).joinToString(" · ")
+    val help = listOfNotNull(took, outcome).joinToString("\n")
     SettingRow(label, help, {}, if (first) rememberFirstFocus(once = true) else Modifier)
 }

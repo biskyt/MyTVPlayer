@@ -18,8 +18,8 @@ android {
         applicationId = "com.biskyt.mytvplayer"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = 36
-        versionCode = 188
-        versionName = "1.54.0"
+        versionCode = 189
+        versionName = "1.55.0"
         ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
         // TV boxes and phones are ARM. The emulator runs on CI (x86 or x86_64) ask for their ABI too:
         // -PemulatorAbi=x86_64. This is for every build type, because the benchmark builds (benchmarkRelease and

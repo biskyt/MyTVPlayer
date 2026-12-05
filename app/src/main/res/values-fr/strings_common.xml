@@ -87,6 +87,9 @@
     <string name="common_sync_channels_loaded">%1$s : %2$s chargées</string>
     <string name="common_sync_movies_loaded">Films : %1$s chargés</string>
     <string name="common_sync_series_loaded">Séries : %1$s chargées</string>
+    <string name="common_sync_channels_downloading">%1$s : téléchargement…</string>
+    <string name="common_sync_movies_downloading">Films : téléchargement…</string>
+    <string name="common_sync_series_downloading">Séries : téléchargement…</string>
     <string name="common_filter_categories">Filtrer les catégories</string>
     <string name="common_no_title">Sans titre</string>
     <string name="common_favourite_mark">Favori</string>

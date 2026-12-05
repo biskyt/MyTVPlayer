@@ -52,8 +52,9 @@ import androidx.tv.material3.Text
 import com.biskyt.mytvplayer.R
 import com.biskyt.mytvplayer.appString
 import com.biskyt.mytvplayer.data.GuideStep
+import com.biskyt.mytvplayer.data.ListCount
+import com.biskyt.mytvplayer.data.ListStep
 import com.biskyt.mytvplayer.data.SyncState
-import com.biskyt.mytvplayer.data.VodCount
 import com.biskyt.mytvplayer.player.PlaybackEngine
 import com.biskyt.mytvplayer.ui.Navigator
 import com.biskyt.mytvplayer.ui.isPlayback
@@ -89,27 +90,40 @@ internal fun syncText(state: SyncState): SyncText? = when (state) {
     // A failure is shown on its own (see UpdateDetails, StatusPanel).
     SyncState.Idle, is SyncState.Together, is SyncState.Failed -> null
     is SyncState.Channels ->
-        SyncText(appString(R.string.common_sync_channels_start), channelsLoaded(state.playlist, state.loaded))
+        SyncText(appString(R.string.common_sync_channels_start), channelsLoaded(state))
     is SyncState.Vod -> SyncText(appString(R.string.common_sync_vod_start), vodSteps(state))
     is SyncState.Guide -> SyncText(appString(R.string.common_sync_guide), state.step.steps())
 }
 
-/** The playlist being updated, and how many of its channels ([count]) have loaded. */
-private fun channelsLoaded(playlist: String, count: Int) = when {
-    count > 0 -> appString(R.string.common_sync_channels_loaded, playlist, formatCount(count))
-    else -> playlist.ifBlank { null }
+/** The playlist being updated: that its channels download, or how many have loaded. */
+private fun channelsLoaded(state: SyncState.Channels) = when {
+    state.downloading -> appString(R.string.common_sync_channels_downloading, state.playlist)
+    state.loaded > 0 -> appString(R.string.common_sync_channels_loaded, state.playlist, formatCount(state.loaded))
+    else -> state.playlist.ifBlank { null }
 }
 
 /**
- * The movies and the series loaded so far, each on its own line (they load at the same time). A kind with none loaded
- * yet has no line. Before any loads: the playlist.
+ * The movies and the series, each on its own line (they update at the same time): that the list downloads, or how many
+ * have loaded. A list that waits for its server, is read with none counted yet, or ended with none, has no line. With
+ * no line: that the playlist is read, while a list is, else the playlist.
  */
-private fun vodSteps(state: SyncState.Vod): List<SyncStep> = when (state.loaded) {
-    VodCount() -> listOfNotNull(state.playlist.ifBlank { null }?.let(::SyncStep))
-    else -> listOfNotNull(
-        state.loaded.movies.takeIf { it > 0 }?.let { SyncStep(appString(R.string.common_sync_movies_loaded, formatCount(it))) },
-        state.loaded.series.takeIf { it > 0 }?.let { SyncStep(appString(R.string.common_sync_series_loaded, formatCount(it))) }
-    )
+private fun vodSteps(state: SyncState.Vod): List<SyncStep> {
+    val (movies, series) = state.loaded
+    val lines = listOfNotNull(
+        movies.text(R.string.common_sync_movies_downloading, R.string.common_sync_movies_loaded),
+        series.text(R.string.common_sync_series_downloading, R.string.common_sync_series_loaded)
+    ).ifEmpty {
+        val playlist = state.playlist.ifBlank { null }
+        val reading = movies.step == ListStep.READING || series.step == ListStep.READING
+        listOfNotNull(if (reading && playlist != null) appString(R.string.data_reading, playlist) else playlist)
+    }
+    return lines.map(::SyncStep)
+}
+
+private fun ListCount.text(@StringRes downloading: Int, @StringRes loaded: Int): String? = when (step) {
+    ListStep.WAITING -> null
+    ListStep.DOWNLOADING -> appString(downloading)
+    ListStep.READING, ListStep.DONE -> count?.takeIf { it > 0 }?.let { appString(loaded, formatCount(it)) }
 }
 
 private fun GuideStep.steps(): List<SyncStep> = when (this) {

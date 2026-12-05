@@ -44,7 +44,7 @@ class FavouriteOrderTest {
     private var pid = 0L
 
     @Before
-    fun setUp() = runBlocking {
+    fun setUp() = runBlocking<Unit> {
         db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).allowMainThreadQueries().build()
         val http = OkHttpClient()
         settings = SettingsRepository(context)

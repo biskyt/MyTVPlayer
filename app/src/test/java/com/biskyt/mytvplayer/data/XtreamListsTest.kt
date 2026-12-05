@@ -11,6 +11,7 @@ import com.biskyt.mytvplayer.data.db.CAT_MOVIE
 import com.biskyt.mytvplayer.data.db.CAT_SERIES
 import com.biskyt.mytvplayer.testutil.FakeProvider
 import com.biskyt.mytvplayer.testutil.PlainApp
+import java.util.Collections
 import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -24,6 +25,7 @@ import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -153,7 +155,8 @@ class XtreamListsTest {
         // A changed list whose rows are written, but the refresh stops before the end.
         val heat = provider.movies
         provider.movies = heat.map { if (it.first == 701L) it.copy(second = "Heated (1995)") else it }
-        assertTrue(runCatching { vod.sync(playlists.get(id)!!) { error("stopped") } }.isFailure)
+        // At the first count: once rows are written (the steps before it are told too).
+        assertTrue(runCatching { vod.sync(playlists.get(id)!!) { if (it.movies.count != null) error("stopped") } }.isFailure)
         assertTrue("Heated" in titles(id))
 
         // The list as it was at the last refresh that completed.
@@ -203,9 +206,25 @@ class XtreamListsTest {
     fun `a refresh that reads no list of films and series reports their stored count`() = runBlocking {
         val id = refreshed()
         var progress = 0
-        vod.sync(playlists.get(id)!!) { progress = it.movies + it.series }
+        vod.sync(playlists.get(id)!!) { progress = (it.movies.count ?: 0) + (it.series.count ?: 0) }
         assertEquals(db.vod().titleCount(id), progress)
         assertTrue(progress > 0)
+    }
+
+    @Test
+    fun `each list says that it downloads before it is read, and the download is timed`() = runBlocking {
+        val id = playlists.add("Home", provider.url, "me", "secret")
+        val told = Collections.synchronizedList(mutableListOf<VodCount>())
+        val took = vod.sync(playlists.get(id)!!) { told += it }
+        for (list in listOf(VodCount::movies, VodCount::series)) {
+            val steps = told.map { list(it).step }.distinct() - ListStep.WAITING
+            assertEquals(listOf(ListStep.DOWNLOADING, ListStep.READING, ListStep.DONE), steps)
+        }
+        assertNotNull(took)
+
+        var downloaded = false
+        playlists.syncChannels(id, onDownloaded = { downloaded = true }) { assertTrue("downloaded before it is read", downloaded) }
+        assertTrue(downloaded)
     }
 
     @Test

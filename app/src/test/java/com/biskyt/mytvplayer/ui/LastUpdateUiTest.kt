@@ -15,6 +15,7 @@ import com.biskyt.mytvplayer.testutil.addHomeTv
 import com.biskyt.mytvplayer.testutil.createUiComposeRule
 import com.biskyt.mytvplayer.testutil.waitForText
 import com.biskyt.mytvplayer.ui.common.formatCount
+import com.biskyt.mytvplayer.ui.common.formatSeconds
 import com.biskyt.mytvplayer.ui.theme.MyTvTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -68,6 +69,8 @@ class LastUpdateUiTest {
         openLastUpdate()
         compose.waitForText("Channels")
         compose.waitForText("${formatCount(s.channels!!.channels!!)} channels")
+        // Each part's download time, after how long it took.
+        compose.waitForText("· download ${formatSeconds(s.channels!!.downloadMs!!)}")
         compose.waitForText("Movies and series")
         compose.waitForText("Movies: ${formatCount(s.vod!!.movies!!)} · Series: ${formatCount(s.vod!!.series!!)}")
         compose.waitForText("TV guide")

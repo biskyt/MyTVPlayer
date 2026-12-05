@@ -345,9 +345,11 @@ class VodRepository(
     /**
      * Downloads the movie and series lists, only for included categories (by default those of the TV's
      * language/country, like live TV): from the Xtream account, or an M3U playlist's movie and series playlists.
-     * [onStart] runs once: for Xtream, when the first list can start (see ServerSlots); for M3U, at once.
+     * [onStart] runs once: for Xtream, when the first list can start (see ServerSlots); for M3U, at once. [onProgress]
+     * gets each list's step and count. Returns how long the downloads took: for Xtream, the longer of the two lists (they
+     * download side by side); null when none was timed. After a failed try, only the try that ended is timed.
      */
-    suspend fun sync(p: PlaylistEntity, onStart: () -> Unit = {}, onProgress: (VodCount) -> Unit = {}) {
+    suspend fun sync(p: PlaylistEntity, onStart: () -> Unit = {}, onProgress: (VodCount) -> Unit = {}): Long? {
         if (p.isM3u) {
             onStart()
             return m3u.sync(p, onProgress)
@@ -355,25 +357,34 @@ class VodRepository(
         val client = playlists.client(p)
         val started = AtomicBoolean()
         val failure = AtomicReference<java.io.IOException?>(null)
-        // Items read so far of each list, for a progress count of each. Set and told under one lock: otherwise one
-        // list's count, read before the other list set its own, could be told last, and the last count would be short.
-        val counts = Any()
-        var movies = 0
-        var series = 0
+        // The progress of both lists, and the longest download. Set and told under one lock: otherwise one list's
+        // progress, read before the other list set its own, could be told last, and the last count would be short.
+        val lock = Any()
+        var now = VodCount()
+        var longest: Long? = null
 
         // Both lists at once (the owner, 2026-11-22): their downloads and reading go on side by side, on two of the TV's
         // cores. The database writes their batches one at a time.
         coroutineScope {
             // Each list on its own thread, as one of its server's downloads (see ServerSlots).
-            fun list(block: suspend () -> Int) = launch(Dispatchers.IO) {
-                failure.guarded {
-                    serverSlots.withSlot(p.server) {
-                        if (started.compareAndSet(false, true)) onStart()
-                        block()
+            fun list(movies: Boolean, block: suspend (onDownloaded: (Long?) -> Unit, onCount: (Int) -> Unit) -> Int) =
+                launch(Dispatchers.IO) {
+                    fun tell(change: (ListCount) -> ListCount, took: Long? = null) = synchronized(lock) {
+                        now = now.with(movies, change)
+                        if (took != null) longest = maxOf(longest ?: 0, took)
+                        onProgress(now)
                     }
+                    failure.guarded {
+                        serverSlots.withSlot(p.server) {
+                            if (started.compareAndSet(false, true)) onStart()
+                            // A count from a try that failed is not kept (see ServerSlots).
+                            tell({ ListCount(ListStep.DOWNLOADING) })
+                            block({ took -> tell({ it.copy(step = ListStep.READING) }, took) }, { n -> tell({ it.copy(count = n) }) })
+                        }
+                    }
+                    tell({ it.copy(step = ListStep.DONE) })
                 }
-            }
-            list {
+            list(movies = true) { onDownloaded, onCount ->
                 syncKind(
                     p.id,
                     CAT_MOVIE,
@@ -383,15 +394,11 @@ class VodRepository(
                     client::movies,
                     XtreamMovie::categoryId,
                     { db.movieRows(p.id, it) },
-                    {
-                        synchronized(counts) {
-                            movies = it
-                            onProgress(VodCount(movies, series))
-                        }
-                    }
+                    onDownloaded,
+                    onCount
                 ) { movieEntity(p.id, it) }
             }
-            list {
+            list(movies = false) { onDownloaded, onCount ->
                 syncKind(
                     p.id,
                     CAT_SERIES,
@@ -401,16 +408,13 @@ class VodRepository(
                     client::series,
                     XtreamSeries::categoryId,
                     { db.seriesRows(p.id, it) },
-                    {
-                        synchronized(counts) {
-                            series = it
-                            onProgress(VodCount(movies, series))
-                        }
-                    }
+                    onDownloaded,
+                    onCount
                 ) { seriesEntity(p.id, it) }
             }
         }
         failure.get()?.let { throw it }
+        return longest
     }
 
     private fun movieEntity(playlistId: Long, m: XtreamMovie): MovieEntity {
@@ -448,6 +452,7 @@ class VodRepository(
         read: suspend (InputStream, suspend (T) -> Unit) -> Int,
         categoryOf: (T) -> String,
         rows: (onProgress: (Int) -> Unit) -> RowSync<E>,
+        onDownloaded: (Long?) -> Unit,
         onProgress: (Int) -> Unit,
         toEntity: (T) -> E
     ): Int {
@@ -457,7 +462,7 @@ class VodRepository(
         val categoriesChanged = categoryStore.store(playlistId, type, remote)
         val batch = rows(onProgress)
         val lists = playlists.lists
-        val key = lists.readIfChanged(playlistId, type, client, list, read, categoryOf) { batch.add(toEntity(it)) }
+        val key = lists.readIfChanged(playlistId, type, client, list, read, categoryOf, onDownloaded) { batch.add(toEntity(it)) }
         batch.flush()
         // The counts can change only when the list was read or a category was written.
         if (key != null || categoriesChanged) {
@@ -483,5 +488,15 @@ class VodRepository(
 /** An episode's running time, if the provider gives it. */
 private val EpisodeInfo.runningMs: Long? get() = durationSec?.takeIf { it > 0 }?.times(1_000L)
 
-/** The [movies] and [series] read so far in a movie and series update. */
-data class VodCount(val movies: Int = 0, val series: Int = 0)
+/** The [movies] and [series] lists of a movie and series update, as far as they got. */
+data class VodCount(val movies: ListCount = ListCount(), val series: ListCount = ListCount()) {
+    /** With the [movies] list (else the series list) changed by [change]. */
+    fun with(movies: Boolean, change: (ListCount) -> ListCount) =
+        if (movies) copy(movies = change(this.movies)) else copy(series = change(series))
+}
+
+/** One list of a movie and series update: its [step], and the items read so far ([count], null: none counted). */
+data class ListCount(val step: ListStep = ListStep.WAITING, val count: Int? = null)
+
+/** How far a list got: it waits for its server's other downloads, downloads, is read, or has ended. */
+enum class ListStep { WAITING, DOWNLOADING, READING, DONE }
