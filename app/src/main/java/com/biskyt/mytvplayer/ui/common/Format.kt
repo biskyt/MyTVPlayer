@@ -19,6 +19,13 @@ fun formatTime(epochMs: Long): String = formats().time.format(Instant.ofEpochMil
 
 fun formatRange(startMs: Long, stopMs: Long) = "${formatTime(startMs)} – ${formatTime(stopMs)}"
 
+/** A time with its seconds, in the app's language, e.g. "16:24:05". */
+private fun formatTimeSeconds(epochMs: Long): String = DateFormat.getTimeInstance(DateFormat.MEDIUM, AppText.locale).format(Date(epochMs))
+
+/** The day of [startMs], then when it started and stopped with their seconds, e.g. "6 Dec 2026 16:24:05 – 16:25:10". */
+fun formatDaySecondsRange(startMs: Long, stopMs: Long) =
+    "${formatDate(startMs)} ${formatTimeSeconds(startMs)} – ${formatTimeSeconds(stopMs)}"
+
 fun formatDateTime(epochMs: Long): String =
     DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT, AppText.locale).format(Date(epochMs))
 

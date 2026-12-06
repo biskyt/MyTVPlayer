@@ -215,6 +215,9 @@ These are built in already. Keep them when changing the areas they cover.
   (`ProgrammeBatch.MOST_READS`, the largest first) when no player is open (`PlaybackEngine.openCount`) and the
   device can update movies with the channels (`UpdatesTogether`). Otherwise it reads one at a time. The two reads
   share the memory for their write batches (`ProgrammeBatch.reads`). This is decided once, before the reads start.
+- **Guides do not wait for movies and series** (the owner, 2026-12-06): when the app opens, the guides that are out of
+  date update straight after the channels, in the same refresh as movies and series (`SyncManager.Guides`). They
+  update also when the channels fail, as they can come from another server.
 - **Updates give way to playback** (the owner, 2026-12-04):
   - An update's work runs at thread priority 5 (`UpdatePriority`), not 10: from 10, Android moves a thread to the
     background group, which is slower even on an idle TV. Room's threads also get it while they do an update's work.

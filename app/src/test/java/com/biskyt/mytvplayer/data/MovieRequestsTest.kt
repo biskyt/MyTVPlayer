@@ -53,14 +53,48 @@ class MovieRequestsTest {
         val before = movieLists()
 
         val refresh = scope.async { sync.refreshNow(id) }
-        val end = System.currentTimeMillis() + WAIT_MS
-        while (!guideAsked.get() && System.currentTimeMillis() < end) Thread.sleep(10)
+        waitFor(guideAsked)
         assertTrue("the guide downloads while the sync between TVs runs", guideAsked.get())
         assertEquals("no movie list before the sync between TVs ends", before, movieLists())
 
         otherTvs.complete(Unit)
         assertTrue(refresh.await().isSuccess)
         assertTrue("the movies loaded after it", movieLists() > before)
+    }
+
+    @Test
+    fun `when the app opens, the guides that are out of date start with the movies, not after them`() = runBlocking {
+        val id = c.addHomeTv(server)
+        // The movies wait while the sync between TVs runs: the guides must not wait for them (the owner, 2026-12-06).
+        val otherTvs = CompletableDeferred<Unit>()
+        val guideAsked = AtomicBoolean()
+        server.onGuide = { guideAsked.set(true) }
+        val sync = SyncManager(scope, c.playlists, c.vod, c.epg, c.settings, together = { true }, otherTvChoices = { otherTvs.await() })
+        val before = movieLists()
+
+        val refresh = scope.async { sync.refreshAllNow() }
+        waitFor(guideAsked)
+        assertTrue("the guide downloads before the movies end", guideAsked.get())
+        assertEquals("no movie list yet", before, movieLists())
+
+        otherTvs.complete(Unit)
+        refresh.await()
+        assertTrue("the movies loaded after it", movieLists() > before)
+    }
+
+    @Test
+    fun `when the app opens and the channels fail, the guides that are out of date still update`() = runBlocking {
+        val id = c.addHomeTv(server)
+        c.playlists.get(id)?.let { c.epg.ensureProviderSource(it, c.playlists.client(it).xmltvUrl()) }
+        val guideAsked = AtomicBoolean()
+        server.onGuide = { guideAsked.set(true) }
+        server.loginsRefused = true
+        val sync = SyncManager(scope, c.playlists, c.vod, c.epg, c.settings)
+
+        sync.refreshAllNow()
+
+        assertTrue("the guide downloaded", guideAsked.get())
+        assertTrue("the failure shows", sync.state.value is SyncState.Failed)
     }
 
     @Test
@@ -93,6 +127,12 @@ class MovieRequestsTest {
         val once = movieLists() - before - update
         assertTrue(once > 0)
         assertEquals("the movie lists of one update", once, update)
+    }
+
+    /** Waits up to [WAIT_MS] for [flag] to be set. */
+    private fun waitFor(flag: AtomicBoolean) {
+        val end = System.currentTimeMillis() + WAIT_MS
+        while (!flag.get() && System.currentTimeMillis() < end) Thread.sleep(10)
     }
 
     private companion object {

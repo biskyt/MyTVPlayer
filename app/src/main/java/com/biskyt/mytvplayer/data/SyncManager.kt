@@ -129,22 +129,31 @@ class SyncManager(
     fun refreshAll(): Job = scope.launch { refreshAllNow() }
 
     /**
-     * The playlist in use: its channels and its movies and series (see [refresh]), then its guides that are out of
-     * date (as they are a day on; one just loaded, e.g. by switching to the playlist, isn't loaded again). Playlists not
-     * in use are left alone.
+     * The playlist in use: its channels, then its guides that are out of date (as they are a day on; one just loaded, e.g.
+     * by switching to the playlist, isn't loaded again), and its movies and series (see [refresh]). The guides do not wait
+     * for movies and series (the owner, 2026-12-06). Playlists not in use are left alone.
      */
     suspend fun refreshAllNow() {
-        inUse().forEach {
-            refreshNow(it, includeGuide = false)
-            updateOutOfDateGuides(it, newChannels = true)
-        }
+        inUse().forEach { refreshNow(it, Guides.OUT_OF_DATE) }
+    }
+
+    /** The guides that an update of a playlist downloads after its channels. */
+    enum class Guides {
+        /** Every guide of the playlist. */
+        ALL,
+
+        /** Those out of date, and the channels new since the last update matched to the others as last downloaded. */
+        OUT_OF_DATE,
+
+        /** None: they follow by another way (see [switchTo]). */
+        NONE
     }
 
     /**
      * After switching to [playlistId] on the Playlists screen: updates its channels, movies and series (its guides, and
      * stopping the old one's work, follow the setting: see init).
      */
-    fun switchTo(playlistId: Long): Job = scope.launch { refreshNow(playlistId, includeGuide = false) }
+    fun switchTo(playlistId: Long): Job = scope.launch { refreshNow(playlistId, Guides.NONE) }
 
     /** After the order of [playlistId]'s guides changed: matches its channels again (see EpgRepository.rematch). */
     suspend fun rematchGuides(playlistId: Long): Result<Map<Long, String>> = attempt(R.string.common_match_failed) {
@@ -158,19 +167,19 @@ class SyncManager(
      * [refresh], waiting for it: the outcome is returned (with the error of each guide that couldn't be loaded, by source
      * id, as [updateGuide]), and also shows in [state].
      */
-    suspend fun refreshNow(playlistId: Long, includeGuide: Boolean = true): Result<Map<Long, String>> =
+    suspend fun refreshNow(playlistId: Long, guides: Guides = Guides.ALL): Result<Map<Long, String>> =
         attempt(R.string.data_refresh_failed) {
-            ifInUse(playlistId) { refreshPlaylist(playlistId, includeGuide) }.orEmpty()
+            ifInUse(playlistId) { refreshPlaylist(playlistId, guides) }.orEmpty()
         }
 
-    private suspend fun refreshPlaylist(playlistId: Long, includeGuide: Boolean): Map<Long, String> {
+    private suspend fun refreshPlaylist(playlistId: Long, guides: Guides): Map<Long, String> {
         val p = playlists.get(playlistId)
         val sameTime = p != null && !vod.needsChannelsFirst(p) && together()
         // A failure of one part doesn't stop the other. The first failure shows when both have ended.
         return supervisorScope {
             val movies = if (sameTime) async { syncVod(playlistId, afterOtherTvs = true) } else null
             val guideErrors = try {
-                liveTv(playlistId, p?.name.orEmpty(), includeGuide)
+                liveTv(playlistId, p?.name.orEmpty(), guides)
             } finally {
                 movies?.join()
             }
@@ -180,10 +189,28 @@ class SyncManager(
         }
     }
 
-    /** The channels, then the guide (its channels are matched to them), if [includeGuide]. */
-    private suspend fun liveTv(playlistId: Long, name: String, includeGuide: Boolean): Map<Long, String> {
-        channels(playlistId, name)
-        return if (includeGuide) importGuide(listOf(playlistId)) else emptyMap()
+    /**
+     * The channels, then the [guides] (their channels are matched to them). The guides that are out of date update also
+     * when the channels fail (they can come from another server), and the channels' failure is thrown after them.
+     */
+    @Suppress("TooGenericExceptionCaught") // thrown again after the guides
+    private suspend fun liveTv(playlistId: Long, name: String, guides: Guides): Map<Long, String> {
+        val failure = try {
+            channels(playlistId, name)
+            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (guides != Guides.OUT_OF_DATE) throw e
+            e
+        }
+        val errors = when (guides) {
+            Guides.ALL -> importGuide(listOf(playlistId))
+            Guides.OUT_OF_DATE -> importGuide(listOf(playlistId), outOfDate = true, newChannels = true)
+            Guides.NONE -> emptyMap()
+        }
+        failure?.let { throw it }
+        return errors
     }
 
     /** The channels, recorded as a start for [refreshChannels]. */
@@ -251,8 +278,7 @@ class SyncManager(
     fun refreshChannels(playlistId: Long, vodToo: Boolean = false): Job =
         unlessCovered(playlistId, Part.CHANNELS, R.string.data_refresh_failed) {
             val p = playlists.get(playlistId)
-            channels(playlistId, p?.name.orEmpty())
-            importGuide(listOf(playlistId), outOfDate = true, newChannels = true)
+            liveTv(playlistId, p?.name.orEmpty(), Guides.OUT_OF_DATE)
             if (vodToo || (p != null && vod.needsChannelsFirst(p))) syncVod(playlistId)
         }
 
