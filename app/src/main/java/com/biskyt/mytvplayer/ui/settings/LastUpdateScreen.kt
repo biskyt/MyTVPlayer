@@ -18,7 +18,7 @@ import com.biskyt.mytvplayer.ui.appViewModel
 import com.biskyt.mytvplayer.ui.common.Muted
 import com.biskyt.mytvplayer.ui.common.SettingRow
 import com.biskyt.mytvplayer.ui.common.formatCount
-import com.biskyt.mytvplayer.ui.common.formatDateTime
+import com.biskyt.mytvplayer.ui.common.formatDaySecondsRange
 import com.biskyt.mytvplayer.ui.common.formatSeconds
 import com.biskyt.mytvplayer.ui.common.rememberFirstFocus
 import com.biskyt.mytvplayer.ui.guide.guideSteps
@@ -81,14 +81,19 @@ fun LastUpdateScreen() {
 }
 
 /**
- * A part: when it started, how long it took and how long its download took (as a guide's steps show it), then [loaded]
- * (what it read) or that it failed.
+ * A part: when it started and ended, with the seconds (the owner, 2026-12-06: to see the gaps between the parts), how
+ * long it took and how long its download took (as a guide's steps show it), then [loaded] (what it read) or that it
+ * failed.
  */
 @Composable
 private fun PartRow(label: String, part: PartStats, loaded: String?, first: Boolean) {
     val outcome = if (part.failed) stringResource(R.string.settings_last_update_failed) else loaded
     val took = listOfNotNull(
-        stringResource(R.string.settings_last_update_part, formatDateTime(part.startedAt), formatSeconds(part.ms)),
+        stringResource(
+            R.string.settings_last_update_part,
+            formatDaySecondsRange(part.startedAt, part.endedAt),
+            formatSeconds(part.ms)
+        ),
         part.downloadMs?.let { stringResource(R.string.live_guide_time_download, formatSeconds(it)) }
     ).joinToString(" · ")
     val help = listOfNotNull(took, outcome).joinToString("\n")

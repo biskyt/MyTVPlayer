@@ -65,7 +65,13 @@ data class PlaylistEntity(
     primaryKeys = ["playlistId", "type"],
     foreignKeys = [ForeignKey(PlaylistEntity::class, ["id"], ["playlistId"], onDelete = ForeignKey.CASCADE)]
 )
-data class ListSumEntity(val playlistId: Long, val type: String, val listKey: Long)
+data class ListSumEntity(
+    val playlistId: Long,
+    val type: String,
+    val listKey: Long,
+    /** When a refresh of the list last wrote the image addresses with their new keys (see XtreamLists.images). */
+    @ColumnInfo(defaultValue = "0") val imagesAt: Long = 0,
+)
 
 /** What a category holds. */
 const val CAT_LIVE = "live"

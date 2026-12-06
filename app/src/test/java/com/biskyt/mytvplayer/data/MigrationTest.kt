@@ -291,6 +291,23 @@ class MigrationTest {
     }
 
     @Test
+    fun `version 17 to 18 keeps the list keys, with their image keys to write again`() {
+        helper.createDatabase("migration-test-18", 17).use { db ->
+            db.execSQL(
+                "INSERT INTO playlist (id, name, server, username, password, lastSyncAt, kind) VALUES (1, 'P', 'http://x', 'u', 'p', 0, 'xtream')"
+            )
+            db.execSQL("INSERT INTO list_sum (playlistId, type, listKey) VALUES (1, 'movie', 7)")
+        }
+        helper.runMigrationsAndValidate("migration-test-18", 18, true).use { db ->
+            db.query("SELECT listKey, imagesAt FROM list_sum").use {
+                it.moveToFirst()
+                assertEquals(7, it.getLong(0))
+                assertEquals(0, it.getLong(1))
+            }
+        }
+    }
+
+    @Test
     fun `version 15 to 17 keeps channels, films, series and episodes, with their indexes, and no syncStamp`() {
         val before = helper.createDatabase("migration-test-17", 15).use { db ->
             db.execSQL(

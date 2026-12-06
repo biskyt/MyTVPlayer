@@ -298,6 +298,54 @@ class XtreamListsTest {
         assertEquals(3, db.channels().count(id))
     }
 
+    /** The lists give each picture's address with [key] (as the owner's provider does, 2026-12-06). */
+    private fun imagesWithKey(key: Char) {
+        val k = key.toString().repeat(88)
+        provider.moviePoster = { "http://img/$it.jpg?k=$k" }
+        provider.seriesCover = { "http://img/s$it.jpg?k=$k" }
+        provider.streams = provider.streams.map { it.copy(logo = "http://img/c${it.id}.png?k=$k") }
+    }
+
+    /** The stored address of each picture of [id]. */
+    private suspend fun storedImages(id: Long): List<String?> = db.vod().moviesByIds(id, listOf(701)).map { it.posterUrl } +
+        db.vod().seriesByIds(id, listOf(77)).map { it.coverUrl } + db.channels().get(id, 101)?.logoUrl
+
+    private suspend fun refreshAll(id: Long) {
+        playlists.syncChannels(id) {}
+        vod.sync(playlists.get(id)!!)
+    }
+
+    @Test
+    fun `a new key for the same pictures does not write the rows again, until the stored keys are 3 days old`() = runBlocking {
+        val id = playlists.add("Home", provider.url, "me", "secret")
+        imagesWithKey('a')
+        refreshAll(id)
+        val first = storedImages(id)
+        assertEquals(3, first.size)
+        assertTrue(first.all { it!!.endsWith("a".repeat(88)) })
+
+        imagesWithKey('b')
+        refreshAll(id)
+        assertEquals("the keys from the first refresh stay", first, storedImages(id))
+
+        val sql = db.openHelper.writableDatabase
+        sql.execSQL("UPDATE list_sum SET imagesAt = ${System.currentTimeMillis() - XtreamLists.RENEW_IMAGES_MS - 1} WHERE playlistId = $id")
+        imagesWithKey('c')
+        refreshAll(id)
+        assertTrue("the new keys are written", storedImages(id).all { it!!.endsWith("c".repeat(88)) })
+    }
+
+    @Test
+    fun `another picture is written at once`() = runBlocking {
+        val id = playlists.add("Home", provider.url, "me", "secret")
+        imagesWithKey('a')
+        refreshAll(id)
+
+        provider.moviePoster = { "http://img/new$it.jpg?k=${"b".repeat(88)}" }
+        refreshAll(id)
+        assertEquals("http://img/new701.jpg?k=${"b".repeat(88)}", db.vod().moviesByIds(id, listOf(701)).single().posterUrl)
+    }
+
     private companion object {
         /** An image address that no list gives (see vodRead). */
         const val CHANGED = "changed"

@@ -139,10 +139,23 @@ class XtreamLists(
      * rows of the list, so that a key is never saved for a write that did not complete. If the categories chosen changed
      * during the refresh (a category hidden deletes its rows), no key is saved: the next refresh reads the list.
      */
-    suspend fun save(playlistId: Long, type: String, key: ListKey) {
+    suspend fun save(playlistId: Long, type: String, key: ListKey, images: Images) {
         val value = key.value ?: return
-        if (categoryStore.requests(playlistId, type)?.included.orEmpty() == key.included) sums.save(playlistId, type, value)
+        if (categoryStore.requests(playlistId, type)?.included.orEmpty() == key.included) sums.save(playlistId, type, value, images.at)
     }
+
+    /**
+     * Whether this refresh of a list writes the image addresses with their new keys (see ImageAddress): at the first
+     * refresh, and then once in [RENEW_IMAGES_MS], so that the stored keys do not get too old. The other refreshes keep
+     * a stored address that differs only in its key. Call it before [readIfChanged], which forgets the stored key.
+     */
+    suspend fun images(playlistId: Long, type: String, now: Long = System.currentTimeMillis()): Images {
+        val at = sums.imagesAt(playlistId, type)
+        return if (at == null || now - at !in 0 until RENEW_IMAGES_MS) Images(true, now) else Images(false, at)
+    }
+
+    /** Whether a refresh writes the new image keys ([renew]), and when they were last written, to [save]. */
+    class Images(val renew: Boolean, val at: Long)
 
     /**
      * The key of a list that was read, and the categories included when it was read. The [value] is null when the list was
@@ -184,19 +197,25 @@ class XtreamLists(
         throw NoSpace(e)
     }
 
-    private companion object {
+    companion object {
+        /**
+         * How often a refresh writes the new image keys: a key that is two days old still works (the owner's provider,
+         * 2026-12-06). If pictures stop loading, check first that the stored keys did not expire, and make this shorter.
+         */
+        const val RENEW_IMAGES_MS = 3 * 24 * 3_600_000L
+
         /**
          * How a list is read and filed. Bump it when the reading of a list (XtreamClient), the rows made from its items,
          * VodTitles.clean or the form of the key change: each playlist's lists are then read once more. The app's version
          * is not in the key, so an update that changes none of these reads no list again. 1: the first. 2: the length of
          * each request in the key, and a 64-bit key.
          */
-        const val FILING = 2
+        private const val FILING = 2
 
         /** The free space that the list files leave in the cache, for the database and the system. */
-        const val RESERVE_BYTES = 256L * 1024 * 1024
+        private const val RESERVE_BYTES = 256L * 1024 * 1024
 
         /** How often a list file checks the free space, in bytes written. */
-        const val CHECK_BYTES = 1024L * 1024
+        private const val CHECK_BYTES = 1024L * 1024
     }
 }

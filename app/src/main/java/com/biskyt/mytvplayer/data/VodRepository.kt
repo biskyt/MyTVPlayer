@@ -393,7 +393,7 @@ class VodRepository(
                     XtreamList.MOVIES,
                     client::movies,
                     XtreamMovie::categoryId,
-                    { db.movieRows(p.id, it) },
+                    { onProgress, renew -> db.movieRows(p.id, renew, onProgress) },
                     onDownloaded,
                     onCount
                 ) { movieEntity(p.id, it) }
@@ -407,7 +407,7 @@ class VodRepository(
                     XtreamList.SERIES,
                     client::series,
                     XtreamSeries::categoryId,
-                    { db.seriesRows(p.id, it) },
+                    { onProgress, renew -> db.seriesRows(p.id, renew, onProgress) },
                     onDownloaded,
                     onCount
                 ) { seriesEntity(p.id, it) }
@@ -451,7 +451,7 @@ class VodRepository(
         list: XtreamList,
         read: suspend (InputStream, suspend (T) -> Unit) -> Int,
         categoryOf: (T) -> String,
-        rows: (onProgress: (Int) -> Unit) -> RowSync<E>,
+        rows: (onProgress: (Int) -> Unit, renewImages: Boolean) -> RowSync<E>,
         onDownloaded: (Long?) -> Unit,
         onProgress: (Int) -> Unit,
         toEntity: (T) -> E
@@ -460,8 +460,9 @@ class VodRepository(
         val remote = runCatching { fetchCategories() }.getOrDefault(emptyList())
         if (remote.isEmpty()) return 0
         val categoriesChanged = categoryStore.store(playlistId, type, remote)
-        val batch = rows(onProgress)
         val lists = playlists.lists
+        val images = lists.images(playlistId, type)
+        val batch = rows(onProgress, images.renew)
         val key = lists.readIfChanged(playlistId, type, client, list, read, categoryOf, onDownloaded) { batch.add(toEntity(it)) }
         batch.flush()
         // The counts can change only when the list was read or a category was written.
@@ -469,7 +470,7 @@ class VodRepository(
             db.withTransaction {
                 if (key != null) {
                     batch.deleteStale()
-                    lists.save(playlistId, type, key)
+                    lists.save(playlistId, type, key, images)
                 }
                 categories.refreshCounts(playlistId, type)
             }

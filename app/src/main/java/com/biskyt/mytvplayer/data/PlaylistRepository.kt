@@ -305,7 +305,8 @@ class PlaylistRepository(
     private suspend fun syncXtream(p: PlaylistEntity, playlistId: Long, onDownloaded: (Long?) -> Unit, onProgress: (Int) -> Unit): Int {
         val client = client(p)
         val categoriesChanged = refreshCategories(playlistId)
-        val out = ChannelWriter(playlistId, onProgress)
+        val images = lists.images(playlistId, CAT_LIVE)
+        val out = ChannelWriter(playlistId, onProgress, images.renew)
         val key = lists.readIfChanged(
             playlistId,
             CAT_LIVE,
@@ -324,7 +325,7 @@ class PlaylistRepository(
                 )
             )
         }
-        val count = out.finish(key != null, categoriesChanged) { key?.let { lists.save(playlistId, CAT_LIVE, it) } }
+        val count = out.finish(key != null, categoriesChanged) { key?.let { lists.save(playlistId, CAT_LIVE, it, images) } }
         epg.ensureProviderSource(p, client.xmltvUrl())
         return count
     }
@@ -384,10 +385,10 @@ class PlaylistRepository(
      * Writes one sync's channels in batches (keeping the user's hidden/order choices), then removes channels the
      * provider no longer lists and updates category counts.
      */
-    private inner class ChannelWriter(private val playlistId: Long, onProgress: (Int) -> Unit) {
+    private inner class ChannelWriter(private val playlistId: Long, onProgress: (Int) -> Unit, renewImages: Boolean = true) {
         val stamp = System.currentTimeMillis()
         private var prefs: Map<Long, ChannelPrefs>? = null
-        private val batch = db.channelRows(playlistId, onProgress)
+        private val batch = db.channelRows(playlistId, renewImages, onProgress)
 
         private suspend fun prefs() = prefs ?: channels.prefs(playlistId).associateBy { it.streamId }.also { prefs = it }
 

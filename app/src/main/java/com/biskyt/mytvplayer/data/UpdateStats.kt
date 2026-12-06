@@ -29,7 +29,10 @@ data class PartStats(
     val series: Int? = null,
     val failed: Boolean = false,
     val downloadMs: Long? = null,
-)
+) {
+    /** When the part ended (epoch ms). */
+    val endedAt: Long get() = startedAt + ms
+}
 
 /** How long one guide's steps took in its last update. The page shows the source's name and lastError. */
 @Serializable

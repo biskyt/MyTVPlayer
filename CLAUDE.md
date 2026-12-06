@@ -186,6 +186,13 @@ See also:
 - **Frame-rate matching and HDMI** (1.51.0): when the TV changes its refresh rate, HDMI connects again and Android
   sends "audio becoming noisy", which pauses the player. `FrameRateMatch.pausedBySwitch` plays on after the first
   such pause in the 10 s after a change of mode.
+- **Picture addresses with a changing key** (1.55.1, the owner's provider, 2026-12-06): some providers add a key
+  (`?k=` and a long value) to each logo and poster address, with a new key at each download of the lists.
+  `ImageAddress` (core) takes the key out to compare and cache addresses. A refresh keeps a stored address that differs
+  only in its key, and writes the new keys once in `XtreamLists.RENEW_IMAGES_MS` (3 days). The image cache saves each
+  picture under its address without the key (`KeylessDiskCache`).
+  - **If the owner reports that pictures do not load, check this first** (the owner, 2026-12-06): a stored key can be
+    too old. Test an old and a new address from a provider snapshot. If the old one fails, make `RENEW_IMAGES_MS` shorter.
 - **User-Agent:** every stream and download sends `MyTVPlayer/<version> (+https://github.com/biskyt/MyTVPlayer)`. Wikimedia requires an identifying UA. A per-entry `http-user-agent` in an M3U overrides it for live channels.
   - Films and episodes from M3U feeds don't store a per-entry UA yet. That was offered and isn't done.
 
@@ -215,6 +222,9 @@ These are built in already. Keep them when changing the areas they cover.
   (`ProgrammeBatch.MOST_READS`, the largest first) when no player is open (`PlaybackEngine.openCount`) and the
   device can update movies with the channels (`UpdatesTogether`). Otherwise it reads one at a time. The two reads
   share the memory for their write batches (`ProgrammeBatch.reads`). This is decided once, before the reads start.
+- **Guides do not wait for movies and series** (the owner, 2026-12-06): when the app opens, the guides that are out of
+  date update straight after the channels, in the same refresh as movies and series (`SyncManager.Guides`). They
+  update also when the channels fail, as they can come from another server.
 - **Updates give way to playback** (the owner, 2026-12-04):
   - An update's work runs at thread priority 5 (`UpdatePriority`), not 10: from 10, Android moves a thread to the
     background group, which is slower even on an idle TV. Room's threads also get it while they do an update's work.
