@@ -186,6 +186,13 @@ See also:
 - **Frame-rate matching and HDMI** (1.51.0): when the TV changes its refresh rate, HDMI connects again and Android
   sends "audio becoming noisy", which pauses the player. `FrameRateMatch.pausedBySwitch` plays on after the first
   such pause in the 10 s after a change of mode.
+- **Picture addresses with a changing key** (1.55.1, the owner's provider, 2026-12-06): some providers add a key
+  (`?k=` and a long value) to each logo and poster address, with a new key at each download of the lists.
+  `ImageAddress` (core) takes the key out to compare and cache addresses. A refresh keeps a stored address that differs
+  only in its key, and writes the new keys once in `XtreamLists.RENEW_IMAGES_MS` (3 days). The image cache saves each
+  picture under its address without the key (`KeylessDiskCache`).
+  - **If the owner reports that pictures do not load, check this first** (the owner, 2026-12-06): a stored key can be
+    too old. Test an old and a new address from a provider snapshot. If the old one fails, make `RENEW_IMAGES_MS` shorter.
 - **User-Agent:** every stream and download sends `MyTVPlayer/<version> (+https://github.com/biskyt/MyTVPlayer)`. Wikimedia requires an identifying UA. A per-entry `http-user-agent` in an M3U overrides it for live channels.
   - Films and episodes from M3U feeds don't store a per-entry UA yet. That was offered and isn't done.
 

@@ -20,9 +20,12 @@ import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.disk.DiskCache
 import coil3.disk.directory
+import coil3.intercept.Interceptor
 import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import coil3.request.ImageResult
 import coil3.request.crossfade
+import com.biskyt.mytvplayer.core.net.ImageAddress
 import com.biskyt.mytvplayer.core.net.IpLookup
 import com.biskyt.mytvplayer.core.net.ProxyClients
 import com.biskyt.mytvplayer.core.sync.DriveStore
@@ -318,7 +321,10 @@ open class MyTvApp : Application(), SingletonImageLoader.Factory, LauncherHost {
 
     /** Channel logos: decoded at row size, small memory cache, disk cache capped so storage stays low. */
     override fun newImageLoader(context: PlatformContext): ImageLoader = ImageLoader.Builder(context)
-        .components { add(OkHttpNetworkFetcherFactory(callFactory = { container.imageCalls })) }
+        .components {
+            add(OkHttpNetworkFetcherFactory(callFactory = { container.imageCalls }))
+            add(KeylessDiskCache)
+        }
         .memoryCache { MemoryCache.Builder().maxSizePercent(context, 0.12).build() }
         .diskCache { DiskCache.Builder().directory(context.cacheDir.resolve("logos")).maxSizeBytes(LOGO_CACHE_BYTES).build() }
         .crossfade(false)
@@ -330,6 +336,19 @@ open class MyTvApp : Application(), SingletonImageLoader.Factory, LauncherHost {
 }
 
 val Context.container: AppContainer get() = (applicationContext as MyTvApp).container
+
+/**
+ * Saves each picture on disk under its address without its key (see ImageAddress), so that a new key for the same
+ * picture finds the saved copy and does not download it again.
+ */
+internal object KeylessDiskCache : Interceptor {
+    override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
+        val url = chain.request.data as? String ?: return chain.proceed()
+        val key = ImageAddress.withoutKey(url)
+        if (key == url || chain.request.diskCacheKey != null) return chain.proceed()
+        return chain.withRequest(chain.request.newBuilder().diskCacheKey(key).build()).proceed()
+    }
+}
 
 /**
  * Finishes the sync between TVs after the user leaves the app with changes not sent yet (see ProgressSync), so they do

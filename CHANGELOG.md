@@ -6,6 +6,8 @@ English, one bullet of one sentence per change.
 ## 1.55.1
 - When the app opens, the TV guides update straight after the channels, not after the films and series.
 - The Last update page shows when each part started and ended, with the seconds.
+- Films, series and channels update faster when the provider changes only the addresses of their pictures.
+- Pictures that are saved already are not downloaded again when their addresses change.
 
 ## 1.55.0
 - The update progress says when the channels, films and series download.

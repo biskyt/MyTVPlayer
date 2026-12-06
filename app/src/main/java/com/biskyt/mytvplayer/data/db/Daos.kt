@@ -1253,9 +1253,14 @@ interface ListSumDao {
     @Query("SELECT listKey FROM list_sum WHERE playlistId = :pid AND type = :type")
     suspend fun key(pid: Long, type: String): Long?
 
+    @Query("SELECT imagesAt FROM list_sum WHERE playlistId = :pid AND type = :type")
+    suspend fun imagesAt(pid: Long, type: String): Long?
+
     /** Saves the key only while the playlist is there: a playlist deleted during its refresh gets no key. */
-    @Query("INSERT OR REPLACE INTO list_sum (playlistId, type, listKey) SELECT id, :type, :key FROM playlist WHERE id = :pid")
-    suspend fun save(pid: Long, type: String, key: Long)
+    @Query(
+        "INSERT OR REPLACE INTO list_sum (playlistId, type, listKey, imagesAt) SELECT id, :type, :key, :imagesAt FROM playlist WHERE id = :pid"
+    )
+    suspend fun save(pid: Long, type: String, key: Long, imagesAt: Long)
 
     @Query("DELETE FROM list_sum WHERE playlistId = :pid AND type = :type")
     suspend fun forget(pid: Long, type: String)

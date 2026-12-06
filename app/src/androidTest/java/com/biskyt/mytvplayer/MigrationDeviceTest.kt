@@ -71,8 +71,8 @@ class MigrationDeviceTest {
         val db = Room.inMemoryDatabaseBuilder(instrumentation.targetContext, AppDatabase::class.java).build()
         try {
             val id = db.playlists().insert(PlaylistEntity(name = "P", server = "http://x", username = "u", password = "p"))
-            db.listSums().save(id, CAT_LIVE, 7)
-            db.listSums().save(id, CAT_LIVE, 8)
+            db.listSums().save(id, CAT_LIVE, 7, 0)
+            db.listSums().save(id, CAT_LIVE, 8, 0)
             assertEquals(8L, db.listSums().key(id, CAT_LIVE))
             db.playlists().delete(id)
             assertEquals(null, db.listSums().key(id, CAT_LIVE))
