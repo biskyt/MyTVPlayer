@@ -27,11 +27,11 @@ class ImageAddressTest {
     }
 
     @Test
-    fun `the same picture with another key is the same image, another picture is not`() {
-        assertTrue(ImageAddress.sameImage("http://img.example/1.png?k=$key1", "http://img.example/1.png?k=$key2"))
-        assertTrue(ImageAddress.sameImage(null, null))
-        assertFalse(ImageAddress.sameImage("http://img.example/1.png?k=$key1", "http://img.example/2.png?k=$key1"))
-        assertFalse(ImageAddress.sameImage("http://img.example/1.png?k=1", "http://img.example/1.png?k=2"))
-        assertFalse(ImageAddress.sameImage(null, "http://img.example/1.png"))
+    fun `an address with another key is the same without the key, another address is not`() {
+        assertTrue(ImageAddress.sameWithoutKey("http://img.example/1.png?k=$key1", "http://img.example/1.png?k=$key2"))
+        assertTrue(ImageAddress.sameWithoutKey(null, null))
+        assertFalse(ImageAddress.sameWithoutKey("http://img.example/1.png?k=$key1", "http://img.example/2.png?k=$key1"))
+        assertFalse(ImageAddress.sameWithoutKey("http://img.example/1.png?k=1", "http://img.example/1.png?k=2"))
+        assertFalse(ImageAddress.sameWithoutKey(null, "http://img.example/1.png"))
     }
 }

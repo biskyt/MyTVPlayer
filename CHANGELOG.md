@@ -3,6 +3,9 @@
 Each version's section becomes its GitHub release notes, so it is written for the people using the app: plain
 English, one bullet of one sentence per change.
 
+## 1.55.3
+- Channel logos and posters show their own pictures again, not the same picture for all.
+
 ## 1.55.2
 - Film and series titles no longer start with tags such as "TOP - " or "D+ - ".
 

@@ -299,11 +299,12 @@ class XtreamListsTest {
     }
 
     /** The lists give each picture's address with [key] (as the owner's provider does, 2026-12-06). */
+    /** As the owner's provider: one address for all pictures, and a key that names each one, coded again each time. */
     private fun imagesWithKey(key: Char) {
         val k = key.toString().repeat(88)
-        provider.moviePoster = { "http://img/$it.jpg?k=$k" }
-        provider.seriesCover = { "http://img/s$it.jpg?k=$k" }
-        provider.streams = provider.streams.map { it.copy(logo = "http://img/c${it.id}.png?k=$k") }
+        provider.moviePoster = { "http://img/logo.php?k=${k}m$it" }
+        provider.seriesCover = { "http://img/logo.php?k=${k}s$it" }
+        provider.streams = provider.streams.map { it.copy(logo = "http://img/logo.php?k=${k}c${it.id}") }
     }
 
     /** The stored address of each picture of [id]. */
@@ -316,13 +317,13 @@ class XtreamListsTest {
     }
 
     @Test
-    fun `a new key for the same pictures does not write the rows again, until the stored keys are 3 days old`() = runBlocking {
+    fun `new keys do not write the rows again, until the stored keys are 3 days old`() = runBlocking {
         val id = playlists.add("Home", provider.url, "me", "secret")
         imagesWithKey('a')
         refreshAll(id)
         val first = storedImages(id)
         assertEquals(3, first.size)
-        assertTrue(first.all { it!!.endsWith("a".repeat(88)) })
+        assertTrue(first.all { it!!.contains("a".repeat(88)) })
 
         imagesWithKey('b')
         refreshAll(id)
@@ -332,11 +333,11 @@ class XtreamListsTest {
         sql.execSQL("UPDATE list_sum SET imagesAt = ${System.currentTimeMillis() - XtreamLists.RENEW_IMAGES_MS - 1} WHERE playlistId = $id")
         imagesWithKey('c')
         refreshAll(id)
-        assertTrue("the new keys are written", storedImages(id).all { it!!.endsWith("c".repeat(88)) })
+        assertTrue("the new keys are written", storedImages(id).all { it!!.contains("c".repeat(88)) })
     }
 
     @Test
-    fun `another picture is written at once`() = runBlocking {
+    fun `another address is written at once`() = runBlocking {
         val id = playlists.add("Home", provider.url, "me", "secret")
         imagesWithKey('a')
         refreshAll(id)

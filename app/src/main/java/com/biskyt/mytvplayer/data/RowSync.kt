@@ -62,10 +62,11 @@ private const val CHANNEL_BATCH = 500
 
 /**
  * Without [renewImages], a stored image address is kept when the listed one differs only in its key (see ImageAddress):
- * otherwise a provider that sends new keys with each list makes each refresh write every row again.
+ * otherwise a provider that sends new keys with each list makes each refresh write every row again. A new picture for a
+ * row is written at the next refresh that renews the keys.
  */
 private fun <E> keepImage(renewImages: Boolean, url: (E) -> String?, withUrl: (E, String?) -> E): (E, E) -> E = { stored, listed ->
-    if (!renewImages && ImageAddress.sameImage(url(stored), url(listed))) withUrl(listed, url(stored)) else listed
+    if (!renewImages && ImageAddress.sameWithoutKey(url(stored), url(listed))) withUrl(listed, url(stored)) else listed
 }
 
 /** Writes a refresh's channels of [playlistId], only those new or changed. [renewImages]: see [keepImage]. */

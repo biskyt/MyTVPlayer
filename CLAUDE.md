@@ -188,9 +188,11 @@ See also:
   such pause in the 10 s after a change of mode.
 - **Picture addresses with a changing key** (1.55.1, the owner's provider, 2026-12-06): some providers add a key
   (`?k=` and a long value) to each logo and poster address, with a new key at each download of the lists.
-  `ImageAddress` (core) takes the key out to compare and cache addresses. A refresh keeps a stored address that differs
-  only in its key, and writes the new keys once in `XtreamLists.RENEW_IMAGES_MS` (3 days). The image cache saves each
-  picture under its address without the key (`KeylessDiskCache`).
+  A refresh keeps a stored address that differs only in its key (`ImageAddress.sameWithoutKey`, core), and writes the
+  new keys once in `XtreamLists.RENEW_IMAGES_MS` (3 days).
+  - **The key names the picture.** It is coded again at each download, and without it every address of that provider
+    is the same. So the image cache must use the whole address. 1.55.1 cached pictures without the key, and every logo
+    and poster showed the same picture until 1.55.3 (`PictureCacheTest`).
   - **If the owner reports that pictures do not load, check this first** (the owner, 2026-12-06): a stored key can be
     too old. Test an old and a new address from a provider snapshot. If the old one fails, make `RENEW_IMAGES_MS` shorter.
 - **User-Agent:** every stream and download sends `MyTVPlayer/<version> (+https://github.com/biskyt/MyTVPlayer)`. Wikimedia requires an identifying UA. A per-entry `http-user-agent` in an M3U overrides it for live channels.
