@@ -208,9 +208,9 @@ class XtreamLists(
          * How a list is read and filed. Bump it when the reading of a list (XtreamClient), the rows made from its items,
          * VodTitles.clean or the form of the key change: each playlist's lists are then read once more. The app's version
          * is not in the key, so an update that changes none of these reads no list again. 1: the first. 2: the length of
-         * each request in the key, and a 64-bit key.
+         * each request in the key, and a 64-bit key. 3: more tags taken out of titles (1.55.2).
          */
-        private const val FILING = 2
+        private const val FILING = 3
 
         /** The free space that the list files leave in the cache, for the database and the system. */
         private const val RESERVE_BYTES = 256L * 1024 * 1024

@@ -11,8 +11,16 @@ data class CleanTitle(val title: String, val year: Int?)
  */
 object VodTitles {
     // A short tag at the start: "EN - ", "EN: ", "|EN| ", "[EN] ", "(EN) ".
-    private val tag = Regex("""^\s*(?:[|\[(]\s*([A-Za-z0-9+]{2,6})\s*[|\])]\s*[-:|]?|([A-Za-z0-9+]{2,6})\s*(?:-|:|\|)\s)\s*""")
+    // Two tags can be joined by a dash: "4K-EN - ".
+    private const val CODE = """[A-Za-z0-9+]{2,6}(?:-[A-Za-z0-9+]{2,6})?"""
+    private val tag = Regex("""^\s*(?:[|\[(]\s*($CODE)\s*[|\])]\s*[-:|]?|($CODE)\s*(?:-|:|\|)\s)\s*""")
     private val qualityTags = setOf("4K", "UHD", "FHD", "HD", "SD", "HEVC", "MULTI", "VOD", "NF", "AMZ", "DSNP", "3D")
+
+    /**
+     * Tags for a provider's own lists, studios and services, which the lists show already ("TOP - ", "D+ - ", "A+ - ";
+     * the owner, 2026-12-06). Only in capitals, as some are also words ("Top: ...").
+     */
+    private val listTags = setOf("TOP", "D+", "A+", "P+", "DSC+", "PRMT", "PCOK", "SHWT", "UNV", "DWA", "MRVL", "NICK", "SKY")
 
     // A year at the end: "(1999)", "[1999]" or "- 1999". A bare number is left alone ("Blade Runner 2049").
     private val year = Regex("""\s*(?:[(\[]((?:19|20)\d{2})[)\]]|-\s*((?:19|20)\d{2}))\s*$""")
@@ -21,10 +29,16 @@ object VodTitles {
     private fun withoutTag(t: String): String? {
         val m = tag.find(t) ?: return null
         val bracketed = m.groupValues[1].isNotEmpty()
-        val code = (m.groupValues[1].ifEmpty { m.groupValues[2] }).uppercase()
-        // Unbracketed codes that are also words ("IT: Chapter Two") are left alone.
-        val known = code in qualityTags || (CategoryLanguageDetector.isLanguageCode(code) && (bracketed || code !in wordCodes))
+        val known = m.groupValues[1].ifEmpty { m.groupValues[2] }.split('-').all { isTag(it, bracketed) }
         return if (known) t.substring(m.range.last + 1) else null
+    }
+
+    private fun isTag(written: String, bracketed: Boolean): Boolean {
+        val code = written.uppercase()
+        // Unbracketed codes that are also words ("IT: Chapter Two") are left alone.
+        return code in qualityTags ||
+            written in listTags ||
+            (CategoryLanguageDetector.isLanguageCode(code) && (bracketed || code !in wordCodes))
     }
 
     /** A few providers stack tags ("|EN| [4K] Title"): up to two are removed. */

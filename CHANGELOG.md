@@ -3,6 +3,9 @@
 Each version's section becomes its GitHub release notes, so it is written for the people using the app: plain
 English, one bullet of one sentence per change.
 
+## 1.55.2
+- Film and series titles no longer start with tags such as "TOP - " or "D+ - ".
+
 ## 1.55.1
 - When the app opens, the TV guides update straight after the channels, not after the films and series.
 - The Last update page shows when each part started and ended, with the seconds.

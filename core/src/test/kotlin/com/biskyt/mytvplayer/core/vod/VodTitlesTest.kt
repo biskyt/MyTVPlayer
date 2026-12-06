@@ -21,6 +21,35 @@ class VodTitlesTest {
     }
 
     @Test
+    fun `tags for a provider's lists, studios and services go, also two joined by a dash`() {
+        val cases = mapOf(
+            "TOP - Heat (1995)" to CleanTitle("Heat", 1995),
+            "D+ - Christopher Robin (2018) [1080p]" to CleanTitle("Christopher Robin", 2018),
+            "A+ - Greyhound" to CleanTitle("Greyhound", null),
+            "4K-EN - Dune (2021)" to CleanTitle("Dune", 2021),
+            "4K-D+ - Moana" to CleanTitle("Moana", null),
+            "DE-TOP - 01. Pulp Fiction (1994)" to CleanTitle("01. Pulp Fiction", 1994),
+            "EN-TOP - Up" to CleanTitle("Up", null),
+            "PRMT - Top Gun" to CleanTitle("Top Gun", null),
+            "NICK - Blaze and the Monster Machines" to CleanTitle("Blaze and the Monster Machines", null),
+        )
+        cases.forEach { (input, expected) -> assertEquals(input, expected, VodTitles.clean(input, series = false)) }
+    }
+
+    @Test
+    fun `a tag that says something, a word or an unknown part of a joined tag stays`() {
+        listOf(
+            "EN-CAM - Some Film",
+            "AR-SUBS - Some Film",
+            "VP - Some Film",
+            "Top: The Story",
+            "Sky - High",
+            "Spider-Man: No Way Home",
+            "[4K-HDR] Dune",
+        ).forEach { assertEquals(it, it, VodTitles.clean(it, series = false).title) }
+    }
+
+    @Test
     fun `what a provider adds in brackets after a name goes, and a film keeps its round brackets`() {
         val films = mapOf(
             "Dune [4K] [MULTI]" to CleanTitle("Dune", null),
