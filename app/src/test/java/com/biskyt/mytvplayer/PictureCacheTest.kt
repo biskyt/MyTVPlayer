@@ -16,10 +16,13 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** A picture saved on disk is found again when its address comes with a new key (see ImageAddress). */
+/**
+ * The image cache uses the whole address. With some providers, only the key tells the pictures apart (see
+ * ImageAddress): in 1.55.1 and 1.55.2 the cache left the key out, and every logo and poster showed the same picture.
+ */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = TestApp::class)
-class KeylessDiskCacheTest {
+class PictureCacheTest {
     private val app = ApplicationProvider.getApplicationContext<TestApp>()
     private val server = MockWebServer().apply { start() }
 
@@ -32,15 +35,16 @@ class KeylessDiskCacheTest {
     }
 
     @Test
-    fun `the same picture with a new key is not downloaded again`() = runBlocking {
+    fun `addresses that differ only in their key are different pictures`() = runBlocking {
         repeat(3) { server.enqueue(MockResponse().setBody(Buffer().write(ByteArray(64) { 1 }))) }
-        val picture = server.url("/p/poster.png").toString()
+        val logo = server.url("/channel-logo.php").toString()
+        val first = "$logo?k=${"a".repeat(88)}"
 
-        load("$picture?k=${"a".repeat(88)}")
-        load("$picture?k=${"b".repeat(88)}")
-        assertEquals(1, server.requestCount)
+        load(first)
+        load("$logo?k=${"b".repeat(88)}")
+        assertEquals("each key is downloaded", 2, server.requestCount)
 
-        load(server.url("/p/other.png").toString() + "?k=${"a".repeat(88)}")
-        assertEquals("another picture is downloaded", 2, server.requestCount)
+        load(first)
+        assertEquals("a picture saved already is not downloaded again", 2, server.requestCount)
     }
 }
