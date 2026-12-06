@@ -226,8 +226,8 @@ internal class M3uVod(private val db: AppDatabase, private val playlists: Playli
         /**
          * How titles are filed into categories, given ids and named: a change to that (M3uCategories, the ids made in
          * load, VodTitles.clean) bumps it, so each playlist is loaded once more. 2: entries with no group apart from
-         * "Other" (1.1.0). 3: no provider's extras in brackets after a name (1.38.1).
+         * "Other" (1.1.0). 3: no provider's extras in brackets after a name (1.38.1). 4: more tags taken out of titles (1.55.2).
          */
-        private const val FILING = 3
+        private const val FILING = 4
     }
 }
