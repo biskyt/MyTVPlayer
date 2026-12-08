@@ -5,7 +5,8 @@ import android.content.Intent
 // The TV's home screen (the launcher), the owner 2026-11-14: Continue watching in its Play Next row, and the app's own
 // rows, each a channel on the launcher (MyTVPlayer's favourite channels, movies and series; the owner 2026-11-15). Off
 // unless the user turns it on. This package knows nothing of the app's data, so that MyPlexPlayer can use it as it is:
-// each app gives it the cards (see LauncherHost).
+// each app gives it the cards (see LauncherWriter). The cards' pictures come from the app's Coil picture loader, so the
+// Application must be a SingletonImageLoader.Factory (see LauncherImages).
 
 /**
  * What the launcher shows: the Play Next cards, and the app's rows, each a channel of the launcher, in this order. A row
@@ -55,11 +56,9 @@ data class RowCard(val key: String, val name: String, val imageUrl: String?, val
 data class Published(val channels: Set<Long>, val made: Set<Long>)
 
 /**
- * The app's side of the launcher rows: the Application implements it. [launcherImage] downloads a poster or logo the
- * way the app does (its proxy, its User-Agent); null if it can't. [republishLauncher] writes the rows again.
+ * The app's side of the launcher rows: the Application implements it. [republishLauncher] writes the rows again. (The
+ * cards' pictures come from the app's picture loader: see LauncherImages.)
  */
 interface LauncherHost {
-    fun launcherImage(url: String): ByteArray?
-
     fun republishLauncher()
 }

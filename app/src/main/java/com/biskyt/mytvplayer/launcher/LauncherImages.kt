@@ -4,27 +4,39 @@ import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.Context
 import android.database.Cursor
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import androidx.core.content.edit
+import coil3.ImageLoader
+import coil3.SingletonImageLoader
+import coil3.request.CachePolicy
+import coil3.request.ImageRequest
+import coil3.request.SuccessResult
 import java.io.File
 import java.io.FileNotFoundException
 import java.security.MessageDigest
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The posters and logos on the launcher's cards, served by the app: the launcher does not fetch them itself (a playlist's
- * proxy and the app's User-Agent would be left out). A card has `content://<app>.launcherimages/<key>`; the app fetches
- * the picture the first time it is asked for and keeps a copy. Only the pictures of the app's own cards are served: a
- * key that the app did not give out finds nothing, so other apps cannot have it fetch addresses of their choice.
+ * proxy and the app's User-Agent would be left out). A card has `content://<app>.launcherimages/<key>`. The picture comes
+ * from the app's own picture cache, where its screens keep the same pictures; one that is not there is downloaded once by
+ * the app's picture loader, which keeps it in that cache. Only the pictures of the app's own cards are served: a key that
+ * the app did not give out finds nothing, so other apps cannot have it fetch addresses of their choice.
  */
 object LauncherImages {
     private const val PREFS = "launcher_images"
 
-    /** A copy is fetched again after a week (a provider's poster can change). */
-    private const val KEEP_MS = 7L * 24 * 60 * 60 * 1000
+    /** The largest picture served: a poster or logo is far smaller. */
+    private const val MAX_BYTES = 4 * 1024 * 1024
 
-    /** The largest picture kept: a poster or logo is far smaller. */
-    const val MAX_BYTES = 4 * 1024 * 1024
+    /** The size a downloaded picture is decoded to: the loader decodes what it downloads, and only the file is used. */
+    private const val CHECK_PX = 16
+
+    /** How long the launcher waits for a picture that is not in the cache. */
+    private const val DOWNLOAD_MS = 30_000L
 
     fun authority(context: Context) = "${context.packageName}.launcherimages"
 
@@ -38,42 +50,58 @@ object LauncherImages {
                 clear()
                 keys.forEach { (url, key) -> putString(key, url) }
             }
-            val kept = keys.values.toSet()
-            dir(context).listFiles()?.filter { it.name !in kept }?.forEach(File::delete)
         }
+        deleteOldCopies(context)
         return keys.mapValues { (_, key) -> Uri.Builder().scheme("content").authority(authority(context)).appendPath(key).build() }
     }
 
-    /** No pictures served any more, and the copies deleted (the launcher rows turned off). */
+    /** No pictures served any more (the launcher rows turned off). */
     fun clear(context: Context) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { clear() }
-        dir(context).deleteRecursively()
+        deleteOldCopies(context)
     }
 
-    /** The picture for [key], fetched now if there is no recent copy; null if the key is not a card's, or it can't be had. */
-    internal fun file(context: Context, key: String): File? {
+    /** The picture for [key], read only; null if the key is not a card's, or the picture can't be had. */
+    internal fun open(context: Context, key: String): ParcelFileDescriptor? {
         val url = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(key, null) ?: return null
-        val file = File(dir(context), key)
-        if (file.exists() && System.currentTimeMillis() - file.lastModified() < KEEP_MS) return file
-        return fetch(context, url, file) ?: file.takeIf { it.exists() } // an old copy rather than none
+        val loader = SingletonImageLoader.get(context)
+        return cached(loader, url) ?: run {
+            // The cache's key is the address, as for the app's screens.
+            val request = ImageRequest.Builder(context).data(url).memoryCachePolicy(CachePolicy.DISABLED).size(CHECK_PX).build()
+            // The launcher waits for the answer: not longer than this.
+            val result = runBlocking { withTimeoutOrNull(DOWNLOAD_MS) { loader.execute(request) } }
+            if (result is SuccessResult) cached(loader, url) else null
+        }
     }
 
-    /** [url]'s picture, fetched by the app and kept as [file]; null if it can't be had. */
-    private fun fetch(context: Context, url: String, file: File): File? {
-        val bytes = (context.applicationContext as? LauncherHost)?.launcherImage(url)?.takeIf { it.size in 1..MAX_BYTES } ?: return null
-        // Its own file: the launcher can ask for the same picture twice at once.
-        val temp = File.createTempFile(file.name, ".tmp", dir(context).apply { mkdirs() })
-        temp.writeBytes(bytes)
-        if (!temp.renameTo(file)) temp.delete() // another request kept it first
-        return file.takeIf { it.exists() }
+    /**
+     * [url]'s picture from the picture cache, or null. The file is opened while the cache holds it: it stays readable
+     * after the cache replaces or removes it.
+     */
+    private fun cached(loader: ImageLoader, url: String): ParcelFileDescriptor? = loader.diskCache?.openSnapshot(url)?.use { s ->
+        val file = s.data.toFile()
+        if (file.length() in 1..MAX_BYTES && isPicture(file)) ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY) else null
+    }
+
+    /**
+     * Whether [file] is a picture: the cache also keeps what a server sent in its place (an error page), which the loader
+     * could not read. Only its size is read, not the picture.
+     */
+    private fun isPicture(file: File): Boolean {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.path, bounds)
+        return bounds.outWidth > 0 && bounds.outHeight > 0
+    }
+
+    /** Before 1.56.1, the launcher's pictures had a cache of their own: no longer used. */
+    private fun deleteOldCopies(context: Context) {
+        File(context.cacheDir, "launcher-images").takeIf { it.exists() }?.deleteRecursively()
     }
 
     internal fun keyOf(url: String): String =
         MessageDigest.getInstance("SHA-256").digest(url.toByteArray()).joinToString("") { "%02x".format(it) }.take(KEY_CHARS)
 
     internal fun isKey(s: String) = s.length == KEY_CHARS && s.all { it in '0'..'9' || it in 'a'..'f' }
-
-    private fun dir(context: Context) = File(context.cacheDir, "launcher-images")
 
     private const val KEY_CHARS = 32
 }
@@ -86,8 +114,7 @@ class LauncherImageProvider : ContentProvider() {
         if (mode != "r") throw FileNotFoundException("Read only")
         val ctx = context ?: throw FileNotFoundException()
         val key = uri.lastPathSegment?.takeIf(LauncherImages::isKey) ?: throw FileNotFoundException()
-        val file = LauncherImages.file(ctx, key) ?: throw FileNotFoundException(key)
-        return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+        return LauncherImages.open(ctx, key) ?: throw FileNotFoundException(key)
     }
 
     override fun getType(uri: Uri) = "image/*"
