@@ -85,8 +85,24 @@ class LauncherImagesTest {
         val url = provider.url + "art/poster.jpg"
         val uri = LauncherImages.publish(app, listOf(url)).getValue(url)
         assertThrows(FileNotFoundException::class.java) { read(uri) }
-        // Nor when it is asked for again: the cache keeps what the server sent.
+        // Nor when it is asked for again, and the server is not asked again soon.
         assertThrows(FileNotFoundException::class.java) { read(uri) }
+        assertEquals(1, provider.requests.count { it.contains("poster.jpg") })
+    }
+
+    @Test
+    fun `a picture is downloaded again some time after the server sent something else`() {
+        var answers = 0
+        provider.images = { if (it == "poster.jpg") (if (answers++ == 0) "<html>Busy</html>".toByteArray() else poster) else null }
+        val url = provider.url + "art/poster.jpg"
+        val uri = LauncherImages.publish(app, listOf(url)).getValue(url)
+        assertThrows(FileNotFoundException::class.java) { read(uri) }
+        // The cache's copy of the answer, as if made before the wait.
+        SingletonImageLoader.get(app).diskCache!!.openSnapshot(url)!!.use {
+            it.data.toFile().setLastModified(System.currentTimeMillis() - LauncherImages.RETRY_MS)
+        }
+        assertArrayEquals(poster, read(uri))
+        assertEquals(2, provider.requests.count { it.contains("poster.jpg") })
     }
 
     @Test
