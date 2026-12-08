@@ -3,6 +3,9 @@
 Each version's section becomes its GitHub release notes, so it is written for the people using the app: plain
 English, one bullet of one sentence per change.
 
+## 1.56.1
+- Posters and logos on the TV's home screen come from the app's own picture cache.
+
 ## 1.56.0
 - The More menu shows all its options at once.
 - TMDB options in the More menu are greyed out until TMDB answers.

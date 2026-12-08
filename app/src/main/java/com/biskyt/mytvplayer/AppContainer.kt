@@ -68,7 +68,6 @@ import com.biskyt.mytvplayer.data.dataStore
 import com.biskyt.mytvplayer.data.db.AppDatabase
 import com.biskyt.mytvplayer.data.db.proxy
 import com.biskyt.mytvplayer.launcher.LauncherHost
-import com.biskyt.mytvplayer.launcher.LauncherImages
 import com.biskyt.mytvplayer.launcher.LauncherWriter
 import com.biskyt.mytvplayer.launcher.TvLauncher
 import com.biskyt.mytvplayer.player.Ac3Encoder
@@ -89,7 +88,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
-import okhttp3.Request
 
 /**
  * How the app names itself to servers. Some hosts (Wikimedia, archive.org) refuse or throttle clients that don't say
@@ -312,22 +310,15 @@ open class MyTvApp : Application(), SingletonImageLoader.Factory, LauncherHost {
         WorkManager.getInstance(this).enqueueUniquePeriodicWork("daily-refresh", ExistingPeriodicWorkPolicy.KEEP, request)
     }
 
-    /** A poster or logo for the TV's home screen, fetched as the app fetches its pictures (the playlist's proxy). */
-    override fun launcherImage(url: String): ByteArray? = runCatching {
-        container.imageCalls.newCall(Request.Builder().url(url).build()).execute().use { r ->
-            val source = r.body?.source()?.takeIf { r.isSuccessful } ?: return@use null
-            // Not more than a picture can be: a server that sends something else is not read to the end.
-            source.request(LauncherImages.MAX_BYTES + 1L)
-            if (source.buffer.size > LauncherImages.MAX_BYTES) null else source.readByteArray()
-        }
-    }.getOrNull()
-
     override fun republishLauncher() = container.launcherSync.republish()
 
     /** What writes the cards to the TV's home screen: the TV provider (the JVM tests have none). */
     protected open fun launcherWriter(): LauncherWriter = TvLauncher(this)
 
-    /** Channel logos: decoded at row size, small memory cache, disk cache capped so storage stays low. */
+    /**
+     * Logos and posters, for the app's screens and the launcher's cards (see LauncherImages): decoded at row size, small
+     * memory cache, disk cache capped so storage stays low.
+     */
     override fun newImageLoader(context: PlatformContext): ImageLoader = ImageLoader.Builder(context)
         .components {
             add(OkHttpNetworkFetcherFactory(callFactory = { container.imageCalls }))
