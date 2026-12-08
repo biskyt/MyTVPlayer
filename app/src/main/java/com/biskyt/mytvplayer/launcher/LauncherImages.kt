@@ -29,7 +29,10 @@ import kotlinx.coroutines.withTimeoutOrNull
 object LauncherImages {
     private const val PREFS = "launcher_images"
 
-    /** The largest picture served: a poster or logo is far smaller. */
+    /**
+     * The largest picture served: a poster or logo is far smaller. The picture cache has the whole file before this is
+     * checked.
+     */
     private const val MAX_BYTES = 4 * 1024 * 1024
 
     /** The size a downloaded picture is decoded to: the loader decodes what it downloads, and only the file is used. */
@@ -37,6 +40,9 @@ object LauncherImages {
 
     /** How long the launcher waits for a picture that is not in the cache. */
     private const val DOWNLOAD_MS = 30_000L
+
+    /** How long what a server sent in place of a picture is kept before it is downloaded again. */
+    internal const val RETRY_MS = 60 * 60_000L
 
     fun authority(context: Context) = "${context.packageName}.launcherimages"
 
@@ -76,11 +82,23 @@ object LauncherImages {
 
     /**
      * [url]'s picture from the picture cache, or null. The file is opened while the cache holds it: it stays readable
-     * after the cache replaces or removes it.
+     * after the cache replaces or removes it. What a server sent in place of the picture (an error page) is removed from
+     * the cache after [RETRY_MS], so that it is downloaded again: the loader would read it from the cache, and fail, until
+     * the cache drops it. Not sooner, as the launcher asks for its cards' pictures often.
      */
-    private fun cached(loader: ImageLoader, url: String): ParcelFileDescriptor? = loader.diskCache?.openSnapshot(url)?.use { s ->
-        val file = s.data.toFile()
-        if (file.length() in 1..MAX_BYTES && isPicture(file)) ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY) else null
+    private fun cached(loader: ImageLoader, url: String): ParcelFileDescriptor? {
+        val cache = loader.diskCache ?: return null
+        var retry = false
+        val picture = cache.openSnapshot(url)?.use { s ->
+            val file = s.data.toFile()
+            when {
+                !isPicture(file) -> null.also { retry = System.currentTimeMillis() - file.lastModified() >= RETRY_MS }
+                file.length() <= MAX_BYTES -> ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+                else -> null
+            }
+        }
+        if (retry) cache.remove(url)
+        return picture
     }
 
     /**
