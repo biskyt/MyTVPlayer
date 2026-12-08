@@ -21,11 +21,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -133,7 +136,8 @@ fun AccentFillSurface(
 
 /**
  * A panel's option: a rounded row that fills with the accent colour while it has focus. [help] is a smaller line under
- * it; [danger] (Delete) is in red; [selected] is the choice in use (see [AccentFillSurface]).
+ * it; [danger] (Delete) is in red; [selected] is the choice in use (see [AccentFillSurface]). Not [enabled]: greyed
+ * out, and [onClick] is not called. It can still take the focus, so that the focus does not jump when it is enabled.
  */
 @Composable
 fun BoardOption(
@@ -144,17 +148,20 @@ fun BoardOption(
     selected: Boolean = false,
     /** Shown after the label, in its colour (the favourite's heart, the owner 2026-11-15). */
     icon: ImageVector? = null,
+    enabled: Boolean = true,
     onClick: () -> Unit
 ) {
     AccentFillSurface(
-        onClick,
+        if (enabled) onClick else ({}),
         OptionShape,
-        modifier.fillMaxWidth().touchHeight(BOARD_ROW_TOUCH),
+        // Said by a screen reader, and found by the tests.
+        modifier.fillMaxWidth().touchHeight(BOARD_ROW_TOUCH).then(if (enabled) Modifier else Modifier.semantics { disabled() }),
         content = if (danger) Palette.danger else Palette.text,
         selected = selected
     ) {
         Column(
-            Modifier.align(Alignment.CenterStart).padding(horizontal = 14.bd, vertical = 8.bd),
+            Modifier.align(Alignment.CenterStart).then(if (enabled) Modifier else Modifier.alpha(DISABLED_ALPHA))
+                .padding(horizontal = 14.bd, vertical = 8.bd),
             verticalArrangement = Arrangement.spacedBy(1.bd)
         ) {
             val text = @Composable { Text(label, style = BoardOptionText.current, color = LocalContentColor.current) }
@@ -176,6 +183,9 @@ fun BoardOption(
 @Composable
 fun BoardRow(onClick: () -> Unit, modifier: Modifier = Modifier, body: @Composable BoxScope.() -> Unit) =
     AccentFillSurface(onClick, OptionShape, modifier.fillMaxWidth().touchHeight(BOARD_ROW_TOUCH), body = body)
+
+/** How visible a greyed-out option is. */
+private const val DISABLED_ALPHA = 0.4f
 
 /** A panel's row on a phone or an unfolded foldable: taller than the smallest touch target, as rows sit close together. */
 private val BOARD_ROW_TOUCH = 56.dp

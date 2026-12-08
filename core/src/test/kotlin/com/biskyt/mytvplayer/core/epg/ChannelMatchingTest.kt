@@ -163,6 +163,21 @@ class ChannelMatchingTest {
     }
 
     @Test
+    fun `a call sign in several guides is still a call sign`() {
+        // A station and its subchannels in a guide of local stations, and the station in two other guides.
+        val guides = ChannelMatcher(
+            candidates + listOf(
+                candidate("WHAM-DT.us_locals1", "WHAM-DT", source = 2),
+                candidate("WHAM-DT2.us_locals1", "WHAM-DT2", source = 2),
+                candidate("wham.us", "ABC (WHAM) Rochester, NY", source = 3),
+                candidate("ABC.(WHAM).Rochester,.NY.us2", "ABC (WHAM) Rochester, NY", source = 4)
+            )
+        )
+        val m = guides.autoMatch("US: ABC 13 (WHAM) ROCHESTER", null, ChannelMatcher.MISSING_THRESHOLD)
+        assertTrue(m?.candidate?.xmlId, m?.candidate?.xmlId in setOf("wham.us", "ABC.(WHAM).Rochester,.NY.us2"))
+    }
+
+    @Test
     fun `timeshifted channels never match the live one automatically`() {
         val noShift = ChannelMatcher(candidates.filter { it.xmlId != "docplanet1.uk" })
         assertNull(noShift.autoMatch("UK: DOC PLANET +1", null))

@@ -127,7 +127,7 @@ fun episodeOwnActions(
     setWatched: (Boolean) -> Unit
 ): List<ItemAction> = listOfNotNull(
     described?.let { episodeDescriptionAction(it, describe) },
-    episodeCastAction(credits, showCast),
+    episodeCastAction(credits, tmdbKeyPrompt(), showCast),
     downloadAction(playlistId, download),
     if (!finished) markWatched(false, setWatched) else null,
     if (started) markWatched(true, setWatched) else null

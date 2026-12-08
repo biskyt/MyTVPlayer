@@ -227,7 +227,8 @@
     <string name="settings_tmdb">TMDB</string>
     <string name="settings_tmdb_help">Desativado. Adicione sua própria chave gratuita do TMDB para ver o elenco, os trailers e os links nas páginas de filmes e séries.</string>
     <string name="settings_tmdb_on">Ativado. As páginas de filmes e séries mostram mais dados do TMDB.</string>
-    <string name="settings_tmdb_explain">Com sua própria chave do TMDB, as páginas de filmes e séries mostram o elenco e a equipe, os trailers, links para o IMDb e o TMDB, e as descrições de episódios que faltam. Para obter uma chave gratuita, entre em themoviedb.org e vá a Configurações › API. O MyTVPlayer envia ao TMDB os nomes dos filmes e séries que você abre.</string>
+    <string name="settings_tmdb_needed">A opção escolhida precisa que a integração com o TMDB esteja configurada.</string>
+    <string name="settings_tmdb_explain">Para enriquecer os dados de filmes e séries, adicione sua chave do TMDB aqui.\n\nAs chaves do TMDB são gratuitas. Para obter uma, acesse themoviedb.org, entre ou crie uma conta e depois vá a Configurações › API. Cole sua chave abaixo e toque em Salvar.\n\nNOTA DE PRIVACIDADE: Os nomes das séries e filmes que você assiste são enviados ao TMDB.</string>
     <string name="settings_tmdb_key_hint">Chave de API ou token de acesso de leitura</string>
     <string name="settings_tmdb_save">Salvar</string>
     <string name="settings_tmdb_remove">Remover a chave</string>

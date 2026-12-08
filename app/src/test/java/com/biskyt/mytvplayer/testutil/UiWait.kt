@@ -13,7 +13,9 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
@@ -76,6 +78,10 @@ fun ComposeTestRule.waitForText(text: String, stepMs: Long = 0) = try {
 } catch (e: ComposeTimeoutException) {
     throw AssertionError("'$text' not shown. Screen:\n${screen()}", e)
 }
+
+/** Waits until an option labelled [text] can be used: TMDB's are greyed out until TMDB answers (see tmdbOption). */
+fun ComposeTestRule.waitForEnabled(text: String) =
+    waitAdvancingClock { onAllNodes(hasText(text) and hasClickAction() and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
 
 /** What's on screen, for a wait that timed out: every window, as a side panel is one of its own. */
 fun ComposeTestRule.screen(): String = onAllNodes(isRoot(), useUnmergedTree = true).printToString()

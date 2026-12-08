@@ -78,6 +78,7 @@ import com.biskyt.mytvplayer.ui.settings.PlaylistEditScreen
 import com.biskyt.mytvplayer.ui.settings.PlaylistsScreen
 import com.biskyt.mytvplayer.ui.settings.SettingsScreen
 import com.biskyt.mytvplayer.ui.settings.SyncScreen
+import com.biskyt.mytvplayer.ui.settings.TmdbKeyPanel
 import com.biskyt.mytvplayer.ui.settings.WelcomeScreen
 import com.biskyt.mytvplayer.ui.theme.FormFactor
 import com.biskyt.mytvplayer.ui.theme.LocalFormFactor
@@ -184,6 +185,9 @@ fun AppRoot() {
                     LocalUpdateStatus provides updates
                 ) {
                     NavHost(nav) { screen -> ScreenContent(screen, hasPlaylist) }
+                    // Over any screen, the player too: an option that needs TMDB, chosen without a key (see tmdbOption).
+                    val askTmdbKey by container.askTmdbKey.collectAsState()
+                    if (askTmdbKey) TmdbKeyPanel(s.tmdbKey, needed = true) { container.askTmdbKey.value = false }
                 }
                 UpdateOverlay(
                     updates,

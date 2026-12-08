@@ -535,8 +535,7 @@ val LocalOverVideo = staticCompositionLocalOf { false }
 private val videoTextShadow = Shadow(Color.Black.copy(alpha = 0.8f), Offset(0f, 1.5f), blurRadius = 4f)
 
 @Composable
-fun Muted(text: String, modifier: Modifier = Modifier, maxLines: Int = 1) {
-    val plain = MaterialTheme.typography.bodyMedium
+fun Muted(text: String, modifier: Modifier = Modifier, maxLines: Int = 1, plain: TextStyle = MaterialTheme.typography.bodyMedium) {
     val style = if (LocalOverVideo.current) remember(plain) { plain.copy(shadow = videoTextShadow) } else plain
     Text(
         text,

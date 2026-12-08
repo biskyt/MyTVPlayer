@@ -66,8 +66,9 @@ const val GUIDE_DAYS_AHEAD = 7
 /**
  * The version of the automatic matching rules. Raise it when they change, so every channel is matched again once.
  * 2: the best score wins over the order of the guides, and a name's country prefix lowers other countries' guides.
+ * 3: a call sign's limit is for each guide, not for all guides together.
  */
-private const val MATCH_RULES = 2
+private const val MATCH_RULES = 3
 private const val MATCH_RULES_PREFIX = "match-rules-$MATCH_RULES-"
 
 /**

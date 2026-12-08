@@ -112,9 +112,16 @@ class MovieDetailsViewModel(private val c: AppContainer, val playlistId: Long, p
             // The page works without details (title, poster and play come from the list).
             details = c.playlists.get(playlistId)?.let { p -> runCatching { c.vod.movieDetails(p, streamId) }.getOrNull() }
             // After the details: they may give its TMDB id.
-            tmdb = c.tmdb.movie(m.title, details)
+            lookUpTmdb()
             settled = true
         }
+        // Before the page has settled, its own look-up uses the new key.
+        onTmdbKeyAdded(c) { if (settled) lookUpTmdb() }
+    }
+
+    private suspend fun lookUpTmdb() {
+        val m = movie
+        if (tmdb == null && m != null) tmdb = c.tmdb.movie(m.title, details)
     }
 
     fun toggleFavourite() = viewModelScope.launch { c.vod.setFavourite(playlistId, CAT_MOVIE, streamId, !favourite.value) }
@@ -193,6 +200,7 @@ private fun FilmPanels(
             val download = downloadAction(vm.playlistId) { vm.download() }
             val actions = listOfNotNull(favouriteAction(favourite) { vm.toggleFavourite() }, download) + titleActions(
                 tmdb,
+                tmdbKeyPrompt(),
                 film = true,
                 playTrailer,
                 otherTrailers = { show(FilmPanel.TRAILERS) },

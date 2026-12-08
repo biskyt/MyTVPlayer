@@ -15,6 +15,7 @@ import com.biskyt.mytvplayer.testutil.addHomeTv
 import com.biskyt.mytvplayer.testutil.createUiComposeRule
 import com.biskyt.mytvplayer.testutil.waitAdvancingClock
 import com.biskyt.mytvplayer.testutil.waitForText
+import com.biskyt.mytvplayer.ui.common.ItemAction
 import com.biskyt.mytvplayer.ui.common.formatDate
 import com.biskyt.mytvplayer.ui.player.PlaybackViewModel
 import com.biskyt.mytvplayer.ui.player.VodPlayerViewModel
@@ -81,7 +82,7 @@ class PlayerDescriptionUiTest {
     fun `with TMDB, More offers what the series page offers for the episode and its show, but no trailers`() {
         tmdb.use(app.container)
         val vm = play(9001)
-        compose.waitAdvancingClock { vm.menuActions().count { it.label == "Cast and crew" } == 2 }
+        compose.waitAdvancingClock { vm.menuActions().count { it.label == "Cast and crew" && (it as ItemAction.Run).enabled } == 2 }
         val labels = vm.menuActions().map { it.label }
         // This episode: its description and its own cast and crew; the show: its options, its links, no trailers.
         assertEquals(listOf("This episode", "Episode description", "Cast and crew", "The show"), labels.take(4))
@@ -94,7 +95,7 @@ class PlayerDescriptionUiTest {
     fun `the episode's description and its own Cast and crew open over the video, as on the series page`() {
         tmdb.use(app.container)
         val vm = play(9001)
-        compose.waitAdvancingClock { vm.menuActions().count { it.label == "Cast and crew" } == 2 }
+        compose.waitAdvancingClock { vm.menuActions().count { it.label == "Cast and crew" && (it as ItemAction.Run).enabled } == 2 }
         vm.sheet = PlaybackViewModel.Sheet.MORE
         compose.waitForText("Episode description")
         compose.onAllNodes(hasText("Episode description"))[0].performClick()
@@ -115,7 +116,7 @@ class PlayerDescriptionUiTest {
         tmdb.searchFindsNothing = true
         val vm = play(9002) // no plot from the provider: TMDB's
         // The show's options from TMDB come with it (the owner, 2026-11-24: missing in 1.35.0 too).
-        compose.waitAdvancingClock { vm.menuActions().any { it.label == "Links" } }
+        compose.waitAdvancingClock { vm.menuActions().any { it is ItemAction.Links } }
         assertTrue(vm.menuActions().any { it.label == "More like this" })
         vm.sheet = PlaybackViewModel.Sheet.MORE
         compose.waitForText("PLAYBACK") // the player's own options, under their own heading

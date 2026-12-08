@@ -80,10 +80,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
@@ -260,6 +262,15 @@ class AppContainer(context: Context, launcherWriter: LauncherWriter = TvLauncher
 
     /** The TV guide, asked for by another app (see MainActivity): AppRoot opens it, then sets this back. */
     val openGuide = MutableStateFlow(false)
+
+    /** Whether the user added a TMDB key (Settings › TMDB): null until the settings are read. */
+    val tmdbOn: StateFlow<Boolean?> = settings.settings.map { it.tmdbKey.isNotBlank() }.stateIn(appScope, SharingStarted.Eagerly, null)
+
+    /** An option that needs TMDB was chosen without a key: AppRoot opens the TMDB key panel, then sets this back. */
+    val askTmdbKey = MutableStateFlow(false)
+
+    /** Opens the TMDB key panel (see [askTmdbKey]): one lambda, so that menus that use it stay equal. */
+    val askForTmdbKey: () -> Unit = { askTmdbKey.value = true }
 }
 
 open class MyTvApp : Application(), SingletonImageLoader.Factory, LauncherHost {

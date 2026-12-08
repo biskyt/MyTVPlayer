@@ -57,6 +57,19 @@ class ChannelMatcher(candidates: List<EpgCandidate>, private val rank: (sourceId
     }
     private val unseenWeight = ln(1.0 + entries.size)
 
+    /**
+     * For each word shaped as a call sign, the most channels of one guide that have it. A station is in many guides, and
+     * a guide of local stations also has its subchannels ("WHAM-DT", "WHAM-DT2"), so the limit is for each guide.
+     */
+    private val mostInOneGuide = HashMap<String, Int>().also { most ->
+        // A word in no more channels than the limit is within it in each guide: only the others are counted.
+        for ((t, bucket) in byToken) {
+            if (bucket.size > CALL_SIGN_MOST_IN_GUIDE && callSign.matches(t)) {
+                most[t] = bucket.groupingBy { it.candidate.sourceId }.eachCount().values.max()
+            }
+        }
+    }
+
     init {
         // Set once the index exists (weights depend on it).
         for (e in entries) e.weight = e.tokens.sumOf { weights.getValue(it) }
@@ -66,7 +79,7 @@ class ChannelMatcher(candidates: List<EpgCandidate>, private val rank: (sourceId
     private fun isCallSign(token: String) = callSign.matches(token) &&
         token.drop(1).count { it in "aeiou" } <= 1 &&
         token !in NOT_CALL_SIGNS &&
-        (byToken[token]?.size ?: 0) <= CALL_SIGN_MAX_GUIDES
+        (mostInOneGuide[token] ?: 0) <= CALL_SIGN_MOST_IN_GUIDE
 
     /**
      * The best automatic match, or null when nothing reaches [threshold]: the best score, and of equal scores the one
@@ -244,7 +257,7 @@ class ChannelMatcher(candidates: List<EpgCandidate>, private val rank: (sourceId
         /** What a guide of another country than the name's prefix keeps of its score. */
         private const val WRONG_COUNTRY = 0.9
         private const val CALL_SIGN_SCORE = 0.96
-        private const val CALL_SIGN_MAX_GUIDES = 3
+        private const val CALL_SIGN_MOST_IN_GUIDE = 3
         private const val MIN_SUGGESTION = 0.4
         private const val NO_SCORE = -1.0
         private const val FUZZY_CANDIDATES = 40
