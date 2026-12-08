@@ -34,6 +34,7 @@ import com.biskyt.mytvplayer.ui.vod.episodeAndShowActions
 import com.biskyt.mytvplayer.ui.vod.episodeCastAction
 import com.biskyt.mytvplayer.ui.vod.titleActions
 import com.biskyt.mytvplayer.ui.vod.tmdbFor
+import com.biskyt.mytvplayer.ui.vod.tmdbKeyPrompt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -96,6 +97,9 @@ class VodPlayerViewModel(c: AppContainer, appContext: Context, private val scree
         private set
     private var tmdbEpisode by mutableStateOf<TmdbEpisode?>(null)
 
+    /** Whether there is a TMDB key, for the menu (see [tmdbKeyPrompt]). */
+    private var tmdbOn by mutableStateOf(c.tmdbOn.value)
+
     /** The episode's own cast and crew on TMDB (null until known, or without a TMDB key). */
     private var episodeCredits by mutableStateOf<TmdbCredits?>(null)
 
@@ -116,7 +120,7 @@ class VodPlayerViewModel(c: AppContainer, appContext: Context, private val scree
         val d = described ?: return showActions()
         val episode = listOfNotNull(
             episodeDescriptionAction(d) { openPanel(TitlePanel.Describe(d)) },
-            episodeCastAction(episodeCredits) {
+            episodeCastAction(episodeCredits, c.tmdbKeyPrompt(tmdbOn)) {
                 episodeCredits?.let { openPanel(TitlePanel.EpisodeCast(episodeName(d.episode, d.show), it)) }
             },
         )
@@ -142,9 +146,11 @@ class VodPlayerViewModel(c: AppContainer, appContext: Context, private val scree
     /** As the title's page offers them: Cast and crew, More like this, a show's About and its links (not its trailers). */
     private fun tmdbActions(): List<ItemAction> = titleActions(
         tmdb,
+        c.tmdbKeyPrompt(tmdbOn),
         film = series == null,
         trailer = null,
         otherTrailers = null,
+        trailers = false,
         showCast = { openPanel(TitlePanel.Cast) },
         showSimilar = { id ->
             val tab = if (series == null) Tab.MOVIES else Tab.SERIES
@@ -186,6 +192,13 @@ class VodPlayerViewModel(c: AppContainer, appContext: Context, private val scree
     override fun beforeLeaving() = save(trim = true)
 
     init {
+        // A key added from the menu: its options get TMDB's data.
+        viewModelScope.launch {
+            c.tmdbOn.collect { on ->
+                if (on == true && tmdbOn == false) current?.let { readTmdb(it.episode) }
+                tmdbOn = on
+            }
+        }
         viewModelScope.launch { c.vod.observeFavourite(screen.playlistId, favouriteType, favouriteId).collect { favourite = it } }
         viewModelScope.launch {
             startEngine()

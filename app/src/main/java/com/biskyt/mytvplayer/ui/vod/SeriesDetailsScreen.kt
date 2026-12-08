@@ -167,6 +167,8 @@ class SeriesDetailsViewModel(
     init {
         c.progressSync.syncSoon()
         load()
+        // Before the page has settled, its own look-up uses the new key.
+        onTmdbKeyAdded(c) { if (settled) lookUpTmdb() }
     }
 
     fun load() = viewModelScope.launch {
@@ -180,9 +182,13 @@ class SeriesDetailsViewModel(
             error = e.message ?: appString(R.string.vod_episodes_failed)
         }
         // After the details, which may give its TMDB id; without them, its name may still find it.
+        lookUpTmdb()
+        settled = true
+    }
+
+    private suspend fun lookUpTmdb() {
         val show = series
         if (tmdb == null && show != null) tmdb = c.tmdb.series(show.title, details?.info)
-        settled = true
     }
 
     /** TMDB's [e], once its season is read from TMDB. */
@@ -545,6 +551,7 @@ private fun EpisodeOptions(
     )
     val show = titleActions(
         vm.tmdb,
+        tmdbKeyPrompt(),
         film = false,
         playTrailer,
         otherTrailers = { vm.open = SeriesPanel.Trailers },

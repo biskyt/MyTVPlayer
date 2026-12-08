@@ -14,6 +14,7 @@ import com.biskyt.mytvplayer.testutil.Navigators
 import com.biskyt.mytvplayer.testutil.TestApp
 import com.biskyt.mytvplayer.testutil.createUiComposeRule
 import com.biskyt.mytvplayer.testutil.settle
+import com.biskyt.mytvplayer.testutil.waitAdvancingClock
 import com.biskyt.mytvplayer.testutil.waitForText
 import com.biskyt.mytvplayer.ui.settings.TmdbKeyPanel
 import com.biskyt.mytvplayer.ui.theme.MyTvTheme
@@ -51,14 +52,36 @@ class TmdbKeyPanelUiTest {
             MyTvTheme { NavHost(remember { navigator }) { if (open) TmdbKeyPanel(FakeTmdb.TEST_KEY) { open = false } } }
         }
         compose.waitForText("Save")
+        // A key TMDB accepts closes the panel.
         compose.onNode(hasText("Save") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
-        compose.waitForText("TMDB accepted the key")
-
-        compose.runOnUiThread { open = false }
+        compose.waitAdvancingClock { !open }
         compose.settle()
         compose.runOnUiThread { open = true }
         compose.waitForText("Save")
         compose.settle()
         assertTrue(!shown("TMDB accepted the key"))
+    }
+
+    @Test
+    fun `a key that TMDB refuses keeps the panel open, with what was wrong`() {
+        tmdb.refuseKeys = true
+        tmdb.use(app.container, key = null)
+        var open by mutableStateOf(true)
+        val navigator = navigators.new(Screen.Settings)
+        compose.setContent {
+            MyTvTheme { NavHost(remember { navigator }) { if (open) TmdbKeyPanel(FakeTmdb.TEST_KEY) { open = false } } }
+        }
+        compose.waitForText("Save")
+        compose.onNode(hasText("Save") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForText("TMDB did not accept this key. Check it and try again.")
+        assertTrue(open)
+    }
+
+    @Test
+    fun `opened by an option that needs TMDB, the panel says so`() {
+        tmdb.use(app.container, key = null)
+        val navigator = navigators.new(Screen.Settings)
+        compose.setContent { MyTvTheme { NavHost(remember { navigator }) { TmdbKeyPanel("", needed = true) {} } } }
+        compose.waitForText("The selected option requires TMDB integration to be configured.")
     }
 }

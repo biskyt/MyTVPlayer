@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -21,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.tv.material3.MaterialTheme
@@ -38,6 +40,7 @@ import com.biskyt.mytvplayer.ui.common.SidePanel
 import com.biskyt.mytvplayer.ui.common.TvTextField
 import com.biskyt.mytvplayer.ui.common.rememberFirstFocus
 import com.biskyt.mytvplayer.ui.theme.LocalFormFactor
+import com.biskyt.mytvplayer.ui.theme.Palette
 import com.biskyt.mytvplayer.ui.theme.showsQrCodes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
@@ -53,9 +56,9 @@ class TmdbSettingsViewModel(private val c: AppContainer) : ViewModel() {
 
     /**
      * Checks [key] with TMDB, then saves it: a key TMDB refused is not saved; one that could not be checked (no
-     * network) is saved, as it may be right.
+     * network) is saved, as it may be right. [accepted] is called when TMDB accepted it.
      */
-    fun save(typed: String) = viewModelScope.launch {
+    fun save(typed: String, accepted: () -> Unit = {}) = viewModelScope.launch {
         // A key or token is printable ASCII: a space, line end or other character pasted with it (from a phone, a web
         // page) is left out, so that it can't make a wrong request (or a header that HTTP refuses).
         val key = typed.filter { it in '!'..'~' }
@@ -67,6 +70,7 @@ class TmdbSettingsViewModel(private val c: AppContainer) : ViewModel() {
             false -> TmdbCheck.REFUSED
             null -> TmdbCheck.UNREACHABLE
         }
+        if (works == true) accepted()
     }
 
     /** The panel opened again: the last check's answer is no longer about what it shows. */
@@ -98,18 +102,30 @@ fun TmdbRow() {
     if (open) TmdbKeyPanel(s.tmdbKey) { open = false }
 }
 
+/**
+ * The TMDB key: typed, pasted or sent from a phone, then Save. Save closes the panel when TMDB accepts the key (the
+ * owner, 2026-12-08); otherwise it stays open with what was wrong. [needed]: opened by an option that needs TMDB, it
+ * says so first.
+ */
 @Composable
-internal fun TmdbKeyPanel(saved: String, onDismiss: () -> Unit) {
+internal fun TmdbKeyPanel(saved: String, needed: Boolean = false, onDismiss: () -> Unit) {
     val vm = appViewModel { TmdbSettingsViewModel(it) }
     var key by remember { mutableStateOf(saved) }
     LaunchedEffect(Unit) { vm.forgetCheck() }
-    val save = { if (key.isNotBlank()) vm.save(key) }
+    val dismiss by rememberUpdatedState(onDismiss)
+    // The view model can outlive the panel: a check that ends after the panel closed must not close the next one.
+    var shown by remember { mutableStateOf(true) }
+    DisposableEffect(Unit) { onDispose { shown = false } }
+    val save = { if (key.isNotBlank()) vm.save(key) { if (shown) dismiss() } }
+    val tv = LocalFormFactor.current.isTv
+    // On a TV, the panel's usual text. On a phone, larger: the TV's sizes are small there (the owner, 2026-12-08).
+    val body = MaterialTheme.typography.bodyMedium.let { if (tv) it else it.copy(fontSize = PHONE_TEXT, lineHeight = PHONE_LINE) }
     SidePanel(onDismiss, width = 520.dp) {
-        // On a phone or tablet, a sheet with a height limit: it scrolls, so that Save stays in reach over the keyboard.
-        val scroll = if (LocalFormFactor.current.isTv) Modifier else Modifier.verticalScroll(rememberScrollState())
-        Column(scroll, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // It scrolls, so that Save stays in reach: under the long text on a TV, and over the keyboard on a phone.
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(stringResource(R.string.settings_tmdb), style = MaterialTheme.typography.titleLarge)
-            Muted(stringResource(R.string.settings_tmdb_explain), maxLines = 6)
+            if (needed) Text(stringResource(R.string.settings_tmdb_needed), style = body, color = Palette.text)
+            Muted(stringResource(R.string.settings_tmdb_explain), maxLines = Int.MAX_VALUE, plain = body)
             TvTextField(
                 key,
                 { key = it },
@@ -120,7 +136,7 @@ internal fun TmdbKeyPanel(saved: String, onDismiss: () -> Unit) {
                 autoCorrect = false,
                 onDone = save
             )
-            vm.check?.let { Muted(stringResource(checkText(it)), maxLines = 3) }
+            vm.check?.let { Muted(stringResource(checkText(it)), maxLines = 3, plain = body) }
             // On a TV only: on a phone or a tablet, the key is typed or pasted in the box above.
             if (showsQrCodes()) {
                 PhoneKeyEntry { sent ->
@@ -141,6 +157,9 @@ internal fun TmdbKeyPanel(saved: String, onDismiss: () -> Unit) {
         }
     }
 }
+
+private val PHONE_TEXT = 16.sp
+private val PHONE_LINE = 22.sp
 
 private fun checkText(check: TmdbCheck) = when (check) {
     TmdbCheck.CHECKING -> R.string.settings_tmdb_checking

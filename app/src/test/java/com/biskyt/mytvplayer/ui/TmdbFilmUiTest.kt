@@ -17,6 +17,7 @@ import com.biskyt.mytvplayer.testutil.backOnPanel
 import com.biskyt.mytvplayer.testutil.createUiComposeRule
 import com.biskyt.mytvplayer.testutil.settle
 import com.biskyt.mytvplayer.testutil.waitAdvancingClock
+import com.biskyt.mytvplayer.testutil.waitForEnabled
 import com.biskyt.mytvplayer.testutil.waitForFocus
 import com.biskyt.mytvplayer.testutil.waitForText
 import com.biskyt.mytvplayer.ui.common.formatDate
@@ -153,7 +154,7 @@ class TmdbFilmUiTest {
         open()
         compose.waitForText("Trailer")
         click("More…")
-        compose.waitForText("Other trailers")
+        compose.waitForEnabled("Other trailers")
         click("Other trailers")
         compose.waitForText("Teaser · GB")
         click("Teaser · GB")
@@ -167,7 +168,7 @@ class TmdbFilmUiTest {
         open()
         compose.waitForText("Trailer")
         click("More…")
-        compose.waitForText("Cast and crew")
+        compose.waitForEnabled("Cast and crew")
         click("Cast and crew")
         compose.waitForText("Lady Jessica")
         compose.waitForText("Director")
@@ -189,12 +190,12 @@ class TmdbFilmUiTest {
         assertTrue(!shown("Trailer"))
         assertTrue(!shown("Directed by", substring = true))
         assertEquals(emptyList<String>(), tmdb.requests)
-        // More… still has the favourite, and nothing from TMDB.
+        // More… still has the favourite, and TMDB's options, which ask for a key (see TmdbOptionsUiTest).
         click("More…")
         compose.waitForText("Add to favourites")
-        compose.settle()
-        assertTrue(!shown("Cast and crew"))
-        assertTrue(!shown("Links"))
+        compose.waitForText("Cast and crew")
+        compose.waitForText("Links")
+        assertEquals(emptyList<String>(), tmdb.requests)
     }
 
     private fun shown(text: String, substring: Boolean) =

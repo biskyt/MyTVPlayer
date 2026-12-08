@@ -43,11 +43,15 @@ sealed interface ItemAction {
         val replace: Boolean = false
     ) : ItemAction
 
-    /** Does [run]; [icon] shows after the label (the favourite's heart). */
+    /**
+     * Does [run]; [icon] shows after the label (the favourite's heart). Not [enabled]: greyed out, and OK does nothing
+     * (an option whose data has not come yet, see tmdbOption).
+     */
     class Run(
         override val label: String,
         override val help: String? = null,
         val icon: ImageVector? = null,
+        val enabled: Boolean = true,
         val run: () -> Unit
     ) : ItemAction
 
@@ -366,5 +370,8 @@ fun ItemActionRow(a: ItemAction, modifier: Modifier = Modifier, link: Int = 0, o
     when (a) {
         is ItemAction.Heading -> BoardSection(a.label)
         is ItemAction.Links -> BoardLinksRow(a.label, a.links, modifier, link, onLinkFocused)
-        else -> BoardOption(a.label, a.help, modifier, icon = (a as? ItemAction.Run)?.icon, onClick = perform)
+        else -> {
+            val run = a as? ItemAction.Run
+            BoardOption(a.label, a.help, modifier, icon = run?.icon, enabled = run?.enabled != false, onClick = perform)
+        }
     }

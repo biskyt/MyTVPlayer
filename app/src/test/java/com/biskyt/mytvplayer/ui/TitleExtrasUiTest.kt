@@ -18,8 +18,10 @@ import com.biskyt.mytvplayer.testutil.addHomeTv
 import com.biskyt.mytvplayer.testutil.backOnPanel
 import com.biskyt.mytvplayer.testutil.createUiComposeRule
 import com.biskyt.mytvplayer.testutil.waitAdvancingClock
+import com.biskyt.mytvplayer.testutil.waitForEnabled
 import com.biskyt.mytvplayer.testutil.waitForFocus
 import com.biskyt.mytvplayer.testutil.waitForText
+import com.biskyt.mytvplayer.ui.common.ItemAction
 import com.biskyt.mytvplayer.ui.player.PlaybackViewModel
 import com.biskyt.mytvplayer.ui.player.VodPlayerViewModel
 import com.biskyt.mytvplayer.ui.theme.MyTvTheme
@@ -99,6 +101,7 @@ class TitleExtrasUiTest {
         compose.waitForText("Resume", stepMs = 50)
         compose.waitForText("Cast and crew", stepMs = 50)
         compose.waitForText("More like this", stepMs = 50)
+        compose.waitForEnabled("Cast and crew")
         click("Cast and crew")
         compose.waitForText("Timothée Chalamet", stepMs = 50)
         // Back goes back to the card's options, on Cast and crew (the owner, 2026-11-26).
@@ -122,7 +125,7 @@ class TitleExtrasUiTest {
         val navigator = navigators.new(Screen.VodPlayer(pid, 501))
         compose.setContent { MyTvTheme { NavHost(remember { navigator }) { ScreenContent(it) } } }
         val vm = ViewModelProvider(navigator.current)[VodPlayerViewModel::class.java]
-        compose.waitAdvancingClock { vm.menuActions().any { it.label == "Cast and crew" } }
+        compose.waitAdvancingClock { vm.menuActions().any { it.label == "Cast and crew" && (it as ItemAction.Run).enabled } }
         val labels = vm.menuActions().map { it.label }
         assertTrue(labels.toString(), "More like this" in labels && "About this film" !in labels)
         // Cast and crew opens its panel over the player.

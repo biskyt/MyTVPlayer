@@ -293,7 +293,8 @@
     <string name="settings_tmdb">TMDB</string>
     <string name="settings_tmdb_help">Off. Add your own free TMDB key to show the cast, trailers and links on film and series pages.</string>
     <string name="settings_tmdb_on">On. Film and series pages show more from TMDB.</string>
-    <string name="settings_tmdb_explain">With your own TMDB key, film and series pages show the cast and crew, trailers, links to IMDb and TMDB, and missing episode descriptions. To get a free key, sign in at themoviedb.org, then go to Settings › API. MyTVPlayer sends the names of the films and series that you open to TMDB.</string>
+    <string name="settings_tmdb_needed">The selected option requires TMDB integration to be configured.</string>
+    <string name="settings_tmdb_explain">For enhanced metadata, please add your TMDB key here.\n\nTMDB keys are free. You can obtain one by going to themoviedb.org and signing in / creating an account, then going to Settings › API. Paste your key below and press Save.\n\nPRIVACY NOTE: The names of the series and films that you view will be sent to TMDB.</string>
     <string name="settings_tmdb_key_hint">API key or read access token</string>
     <string name="settings_tmdb_save">Save</string>
     <string name="settings_tmdb_remove">Remove key</string>

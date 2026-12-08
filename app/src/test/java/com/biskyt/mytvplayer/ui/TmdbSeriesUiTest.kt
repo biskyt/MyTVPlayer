@@ -5,6 +5,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
@@ -17,6 +18,7 @@ import com.biskyt.mytvplayer.testutil.backOnPanel
 import com.biskyt.mytvplayer.testutil.createUiComposeRule
 import com.biskyt.mytvplayer.testutil.settle
 import com.biskyt.mytvplayer.testutil.waitAdvancingClock
+import com.biskyt.mytvplayer.testutil.waitForEnabled
 import com.biskyt.mytvplayer.testutil.waitForFocus
 import com.biskyt.mytvplayer.testutil.waitForText
 import com.biskyt.mytvplayer.ui.common.formatDate
@@ -118,6 +120,7 @@ class TmdbSeriesUiTest {
         compose.waitForText("THE SHOW")
         compose.waitForText("Cast and crew")
         compose.waitForText("Links")
+        compose.waitForEnabled("About this show")
         click("About this show")
         compose.waitForText("BBC Two")
         // Back goes back to the episode's options, on About this show (the owner, 2026-11-26).
@@ -132,7 +135,7 @@ class TmdbSeriesUiTest {
         options("Episode 1")
         compose.waitForText("THE SHOW")
         // Two Cast and crew: the episode's (first, under This episode) and the show's.
-        compose.waitAdvancingClock { compose.onAllNodes(hasText("Cast and crew") and hasClickAction()).fetchSemanticsNodes().size == 2 }
+        compose.waitAdvancingClock { compose.onAllNodes(hasText("Cast and crew") and isEnabled()).fetchSemanticsNodes().size == 2 }
         compose.onAllNodes(hasText("Cast and crew") and hasClickAction())[0].performSemanticsAction(SemanticsActions.OnClick)
         compose.waitForText("Neil Morrissey") // a guest star
         assertTrue(shown("Vicky McClure")) // the show's cast who are in it
@@ -168,19 +171,21 @@ class TmdbSeriesUiTest {
     fun `a series with a TMDB trailer offers Play trailer, which opens its YouTube page`() {
         tmdb.use(app.container)
         options("Episode 1")
-        compose.waitForText("Play trailer")
+        compose.waitForEnabled("Play trailer")
         click("Play trailer")
         val started = shadowOf(app).nextStartedActivity
         assertEquals("https://www.youtube.com/watch?v=${FakeTmdb.SERIES_TRAILER}", started.dataString)
     }
 
     @Test
-    fun `without a TMDB key, the episode's options are the provider's only`() {
+    fun `without a TMDB key, the episode's options have TMDB's under both headings`() {
         tmdb.use(app.container, key = null)
         options("Episode 2")
+        compose.waitForText("THIS EPISODE") // headings are in upper case
+        compose.waitForText("THE SHOW")
+        compose.waitForText("About this show")
         compose.settle()
         assertTrue(!shown("Episode description"))
-        assertTrue(!shown("THE SHOW"))
         assertEquals(emptyList<String>(), tmdb.requests)
     }
 }

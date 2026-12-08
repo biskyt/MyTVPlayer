@@ -15,6 +15,7 @@ import com.biskyt.mytvplayer.testutil.createUiComposeRule
 import com.biskyt.mytvplayer.testutil.focusedText
 import com.biskyt.mytvplayer.testutil.settle
 import com.biskyt.mytvplayer.testutil.waitAdvancingClock
+import com.biskyt.mytvplayer.testutil.waitForEnabled
 import com.biskyt.mytvplayer.testutil.waitForText
 import com.biskyt.mytvplayer.ui.common.Tab
 import com.biskyt.mytvplayer.ui.common.formatDate
@@ -87,7 +88,7 @@ class MoreLikeUiTest {
         tmdb.use(app.container)
         seriesOptions()
         compose.waitForText("THE SHOW") // headings are in upper case
-        compose.waitForText("More like this")
+        compose.waitForEnabled("More like this")
         click("More like this")
         compose.waitAdvancingClock { navigator.current.screen is Screen.MoreLike }
         assertEquals(lineOfDuty, navigator.current.screen)
@@ -166,7 +167,7 @@ class MoreLikeUiTest {
         show(Screen.MovieDetails(playlistId, 501))
         compose.waitForText("Trailer")
         click("More…")
-        compose.waitForText("More like this")
+        compose.waitForEnabled("More like this")
         click("More like this")
         compose.waitAdvancingClock { navigator.current.screen is Screen.MoreLike }
         assertEquals(Screen.MoreLike(playlistId, 438631, series = false, "Dune", Tab.MOVIES), navigator.current.screen)
@@ -185,11 +186,12 @@ class MoreLikeUiTest {
     }
 
     @Test
-    fun `without a TMDB key, More like this is not offered and TMDB is not asked`() {
+    fun `without a TMDB key, More like this asks for a key and TMDB is not asked`() {
         tmdb.use(app.container, key = null)
         seriesOptions()
-        compose.settle()
-        assertTrue(!shown("More like this"))
+        compose.waitForEnabled("More like this")
+        click("More like this")
+        compose.waitAdvancingClock { app.container.askTmdbKey.value }
         assertEquals(emptyList<String>(), tmdb.requests)
     }
 }

@@ -17,6 +17,7 @@ import com.biskyt.mytvplayer.testutil.addHomeTv
 import com.biskyt.mytvplayer.testutil.createUiComposeRule
 import com.biskyt.mytvplayer.testutil.settle
 import com.biskyt.mytvplayer.testutil.waitAdvancingClock
+import com.biskyt.mytvplayer.testutil.waitForEnabled
 import com.biskyt.mytvplayer.testutil.waitForText
 import com.biskyt.mytvplayer.ui.common.Tab
 import com.biskyt.mytvplayer.ui.common.formatDate
@@ -88,7 +89,7 @@ class PersonPageUiTest {
         show(Screen.MovieDetails(playlistId, 501))
         compose.waitForText("Trailer")
         click("More…")
-        compose.waitForText("Cast and crew")
+        compose.waitForEnabled("Cast and crew")
         click("Cast and crew")
         compose.waitForText("Lady Jessica")
         // Rebecca Ferguson has no TMDB id here: her row does nothing.

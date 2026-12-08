@@ -201,13 +201,13 @@ internal fun PhoneDetailHeader(info: TitleInfo, poster: String?, title: String, 
             fill = Color.Black.copy(alpha = 0.45f),
             iconSize = 22.dp
         )
-        Row(
-            Modifier.padding(start = PhoneGutter, end = PhoneGutter, top = height - POSTER_OVER),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalAlignment = Alignment.Bottom
-        ) {
-            Poster(poster, title, POSTER_WIDTH, radius = 10.dp)
-            Column(Modifier.weight(1f).padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.padding(horizontal = PhoneGutter)) {
+            // The title across the whole width, at the foot of the backdrop: beside the poster, a narrow pane left it
+            // a few words for each line.
+            Box(
+                Modifier.fillMaxWidth().heightIn(min = height - POSTER_OVER).padding(top = BUTTON_ROOM, bottom = 10.dp),
+                contentAlignment = Alignment.BottomStart
+            ) {
                 Text(
                     title,
                     color = Palette.text,
@@ -217,7 +217,10 @@ internal fun PhoneDetailHeader(info: TitleInfo, poster: String?, title: String, 
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis
                 )
-                lines()
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Poster(poster, title, POSTER_WIDTH, radius = 10.dp)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) { lines() }
             }
         }
     }
@@ -416,8 +419,11 @@ private val POSTER_WIDTH = 104.dp
 /** How far the poster comes up over the backdrop. */
 private val POSTER_OVER = 70.dp
 
-/** In place of a backdrop: the back button's room at the top (14 + 44 + 14), so the poster's top is just under it. */
-private val NO_BACKDROP_HEIGHT = 72.dp + POSTER_OVER
+/** The back button's room at the top (14 + 44 + 14). */
+private val BUTTON_ROOM = 72.dp
+
+/** In place of a backdrop: the title just under the back button. */
+private val NO_BACKDROP_HEIGHT = BUTTON_ROOM + POSTER_OVER
 private const val BACKDROP_PX = 720
 
 /** How many lines of a plot a page shows, on a phone and unfolded: a tap shows the rest. */

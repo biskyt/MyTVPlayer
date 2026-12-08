@@ -227,7 +227,8 @@
     <string name="settings_tmdb">TMDB</string>
     <string name="settings_tmdb_help">Desactivado. Añade tu propia clave gratuita de TMDB para ver el reparto, los tráileres y los enlaces en las páginas de películas y series.</string>
     <string name="settings_tmdb_on">Activado. Las páginas de películas y series muestran más datos de TMDB.</string>
-    <string name="settings_tmdb_explain">Con tu propia clave de TMDB, las páginas de películas y series muestran el reparto y el equipo, los tráileres, enlaces a IMDb y TMDB, y las descripciones de episodios que faltan. Para obtener una clave gratuita, inicia sesión en themoviedb.org y ve a Ajustes › API. MyTVPlayer envía a TMDB los nombres de las películas y series que abres.</string>
+    <string name="settings_tmdb_needed">La opción elegida necesita que configures la integración con TMDB.</string>
+    <string name="settings_tmdb_explain">Para enriquecer los datos de películas y series, añade aquí tu clave de TMDB.\n\nLas claves de TMDB son gratuitas. Para obtener una, ve a themoviedb.org, inicia sesión o crea una cuenta y luego ve a Ajustes › API. Pega tu clave abajo y pulsa Guardar.\n\nNOTA DE PRIVACIDAD: Los nombres de las series y películas que ves se envían a TMDB.</string>
     <string name="settings_tmdb_key_hint">Clave de API o token de acceso de lectura</string>
     <string name="settings_tmdb_save">Guardar</string>
     <string name="settings_tmdb_remove">Quitar la clave</string>

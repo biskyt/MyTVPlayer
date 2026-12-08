@@ -28,6 +28,9 @@ class FakeTmdb : Dispatcher() {
     /** How long a season's episodes take to arrive (a slow TMDB), in real time. */
     @Volatile var seasonDelayMs = 0L
 
+    /** While set, TMDB refuses every key. */
+    @Volatile var refuseKeys = false
+
     /** While set, a search by name finds nothing: only the provider's TMDB id finds a title. */
     @Volatile var searchFindsNothing = false
 
@@ -44,24 +47,30 @@ class FakeTmdb : Dispatcher() {
         requests += path
         if (seasonsFail && "/season/" in path) return MockResponse().setResponseCode(503)
         if ("/season/" in path && seasonDelayMs > 0) Thread.sleep(seasonDelayMs)
-        if (searchFindsNothing && path.startsWith("search/")) return MockResponse().setBody("""{"results":[]}""")
-        val body = when (path) {
-            "search/movie" -> """{"results":[{"id":438631,"release_date":"2021-09-15"}]}"""
-            "movie/438631" -> DUNE
-            "search/tv" -> """{"results":[{"id":31917,"first_air_date":"2012-06-26"}]}"""
-            "tv/31917" -> LINE_OF_DUTY
-            "tv/31917/season/1" -> SEASON_1
-            "tv/31917/season/1/episode/1/credits" -> EPISODE_1_CREDITS
-            "person/$PERSON" -> CHALAMET
-            "movie/438631/recommendations" -> DUNE_LIKE
-            "tv/31917/recommendations" -> LINE_OF_DUTY_LIKE
-            "authentication" -> """{"success":true}"""
-            "tv/$HAPPY_VALLEY" -> HAPPY_VALLEY_PAGE
-            "tv/$HAPPY_VALLEY/season/3" -> HAPPY_VALLEY_3
-            "tv/$HAPPY_VALLEY/season/1" -> """{"episodes":[{"season_number":1,"episode_number":1,"name":"Episode One"}]}"""
-            else -> return MockResponse().setResponseCode(404).setBody("""{"status_code":34}""")
+        val body = when {
+            refuseKeys -> return MockResponse().setResponseCode(401).setBody("""{"status_code":7}""")
+            searchFindsNothing && path.startsWith("search/") -> """{"results":[]}"""
+            else -> answer(path) ?: return MockResponse().setResponseCode(404).setBody("""{"status_code":34}""")
         }
         return MockResponse().setBody(body)
+    }
+
+    /** TMDB's answer to [path], or null for a path it does not know. */
+    private fun answer(path: String): String? = when (path) {
+        "search/movie" -> """{"results":[{"id":438631,"release_date":"2021-09-15"}]}"""
+        "movie/438631" -> DUNE
+        "search/tv" -> """{"results":[{"id":31917,"first_air_date":"2012-06-26"}]}"""
+        "tv/31917" -> LINE_OF_DUTY
+        "tv/31917/season/1" -> SEASON_1
+        "tv/31917/season/1/episode/1/credits" -> EPISODE_1_CREDITS
+        "person/$PERSON" -> CHALAMET
+        "movie/438631/recommendations" -> DUNE_LIKE
+        "tv/31917/recommendations" -> LINE_OF_DUTY_LIKE
+        "authentication" -> """{"success":true}"""
+        "tv/$HAPPY_VALLEY" -> HAPPY_VALLEY_PAGE
+        "tv/$HAPPY_VALLEY/season/3" -> HAPPY_VALLEY_3
+        "tv/$HAPPY_VALLEY/season/1" -> """{"episodes":[{"season_number":1,"episode_number":1,"name":"Episode One"}]}"""
+        else -> null
     }
 
     companion object {

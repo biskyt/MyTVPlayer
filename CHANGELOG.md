@@ -3,6 +3,16 @@
 Each version's section becomes its GitHub release notes, so it is written for the people using the app: plain
 English, one bullet of one sentence per change.
 
+## 1.56.0
+- The More menu shows all its options at once.
+- TMDB options in the More menu are greyed out until TMDB answers.
+- Without a TMDB key, a TMDB option in the More menu opens the TMDB settings.
+- The TMDB settings have clearer text.
+- The text of the TMDB settings is larger on a phone.
+- Save closes the TMDB settings when TMDB accepts the key.
+- On an unfolded phone held upright, a long title on a film or series page uses the full width.
+- More channels from guides of US local stations get their programmes.
+
 ## 1.55.3
 - Channel logos and posters show their own pictures again, not the same picture for all.
 

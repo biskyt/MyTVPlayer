@@ -8,6 +8,8 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.biskyt.mytvplayer.AppContainer
 import com.biskyt.mytvplayer.R
 import com.biskyt.mytvplayer.appString
@@ -32,6 +34,9 @@ import com.biskyt.mytvplayer.ui.player.DescribedEpisode
 import com.biskyt.mytvplayer.ui.player.EpisodeDescriptionPanel
 import com.biskyt.mytvplayer.ui.player.episodeDescriptionAction
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -73,11 +78,34 @@ suspend fun AppContainer.tmdbFor(playlistId: Long, type: String, id: Long): Tmdb
  */
 fun describedEpisode(show: String?, e: EpisodeInfo, t: TmdbEpisode?) = DescribedEpisode(show, e.filledFrom(t), t)
 
-/** [tmdbFor], read once for a panel: null until it is known (the panel's other options show at once). */
+/**
+ * [tmdbFor], read for a panel: null until it is known (the panel's other options show at once). Read again when a TMDB
+ * key is added.
+ */
 @Composable
 fun rememberTmdb(c: AppContainer, playlistId: Long, type: String, id: Long): TmdbTitle? {
-    val title by produceState<TmdbTitle?>(null, playlistId, type, id) { value = c.tmdbFor(playlistId, type, id) }
+    val on by c.tmdbOn.collectAsState()
+    val title by produceState<TmdbTitle?>(null, playlistId, type, id, on) { if (on != null) value = c.tmdbFor(playlistId, type, id) }
     return title
+}
+
+/**
+ * What an option that needs TMDB does without a TMDB key: it opens the key panel. Null when there is a key, or while
+ * the settings are not read yet ([on] null).
+ */
+fun AppContainer.tmdbKeyPrompt(on: Boolean? = tmdbOn.value): (() -> Unit)? = if (on == false) askForTmdbKey else null
+
+/** [tmdbKeyPrompt] for a menu drawn now: it changes when a key is added or removed. */
+@Composable
+fun tmdbKeyPrompt(): (() -> Unit)? {
+    val c = LocalContext.current.container
+    val on by c.tmdbOn.collectAsState()
+    return c.tmdbKeyPrompt(on)
+}
+
+/** Calls [lookUp] each time a TMDB key is added, so that a page shows TMDB's data without being opened again. */
+fun ViewModel.onTmdbKeyAdded(c: AppContainer, lookUp: suspend () -> Unit) = viewModelScope.launch {
+    c.tmdbOn.filterNotNull().drop(1).filter { it }.collect { lookUp() }
 }
 
 /** TMDB's episode [number] of [season] of series [tmdb], read once for a panel: null until known, or unknown. */
@@ -147,6 +175,7 @@ fun titleExtraActions(
     val episode = described?.let { d -> episodeDescriptionAction(d) { open(TitlePanel.Describe(d)) } }
     return listOfNotNull(episode) + titleActions(
         tmdb,
+        tmdbKeyPrompt(),
         film,
         tmdb?.trailer?.url?.let { url -> { playTrailer(url) } },
         otherTrailers = { open(TitlePanel.Trailers) },
