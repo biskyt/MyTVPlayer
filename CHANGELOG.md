@@ -3,6 +3,10 @@
 Each version's section becomes its GitHub release notes, so it is written for the people using the app: plain
 English, one bullet of one sentence per change.
 
+## 1.56.3
+
+- A poster or logo on the TV's home screen is also downloaded again after the TV's clock was put back.
+
 ## 1.56.2
 
 - A poster or logo on the TV's home screen is downloaded again when the server sent something else in its place.
