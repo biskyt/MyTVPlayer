@@ -62,7 +62,7 @@ class PhoneLiveScreenshotTest {
                 Box(Modifier.fillMaxSize().background(Palette.background)) { NavHost(remember { navigator }) { ScreenContent(it) } }
             }
         }
-        compose.waitForText("UK: CHANNEL ONE HD", stepMs = 50)
+        compose.waitForText("CHANNEL ONE HD", stepMs = 50)
         compose.waitAdvancingClock(stepMs = 50) {
             compose.onAllNodes(hasText("Now on", substring = true)).fetchSemanticsNodes().isNotEmpty()
         }
@@ -77,7 +77,7 @@ class PhoneLiveScreenshotTest {
     @Test
     fun `a long press opens the channel's options`() {
         start()
-        compose.onNode(hasText("UK: KITE KIDZ") and hasClickAction(), useUnmergedTree = false).performTouchInput { longClick() }
+        compose.onNode(hasText("KITE KIDZ") and hasClickAction(), useUnmergedTree = false).performTouchInput { longClick() }
         compose.waitAdvancingClock(stepMs = 50) { compose.onAllNodes(isRoot()).fetchSemanticsNodes().size > 1 }
         compose.onAllNodes(isRoot())[1].captureRoboImage("screenshots/phone-live-options.png")
     }

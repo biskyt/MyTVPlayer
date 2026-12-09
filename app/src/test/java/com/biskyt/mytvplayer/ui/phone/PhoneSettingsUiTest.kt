@@ -120,8 +120,8 @@ class PhoneSettingsUiTest {
     @Test
     fun `a channel's guide choices fill the page, and Back goes back to the channels`() {
         val navigator = show(Screen.Settings, Screen.GuideMatching(pid))
-        compose.waitForText("UK: CHANNEL ONE HD", stepMs = 50)
-        tap("UK: CHANNEL ONE HD")
+        compose.waitForText("CHANNEL ONE HD", stepMs = 50)
+        tap("CHANNEL ONE HD")
         compose.waitForText("Choose a guide for", stepMs = 50)
         assertTrue(!shows("Filter your channels by name"))
         tapBack()

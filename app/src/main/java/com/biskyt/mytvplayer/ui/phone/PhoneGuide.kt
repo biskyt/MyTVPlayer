@@ -356,7 +356,7 @@ private fun ChannelCell(ch: ChannelEntity, favourite: Boolean, onTap: () -> Unit
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)
     ) {
-        ChannelLogo(ch.logoUrl, ch.name, width = 52.dp, height = 30.dp, favourite = favourite)
+        ChannelLogo(ch.logoUrl, ch.shownName, width = 52.dp, height = 30.dp, favourite = favourite)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 ch.numberLabel,

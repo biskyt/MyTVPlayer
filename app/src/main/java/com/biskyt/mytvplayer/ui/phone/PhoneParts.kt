@@ -294,11 +294,11 @@ internal fun PhoneChannelCard(
                 modifier = Modifier.width(32.dp)
             )
         }
-        ChannelLogo(ch.logoUrl, ch.name, width = 64.dp, height = 40.dp, favourite = favourite)
+        ChannelLogo(ch.logoUrl, ch.shownName, width = 64.dp, height = 40.dp, favourite = favourite)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    ch.name,
+                    ch.shownName,
                     color = Palette.text,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.ExtraBold,

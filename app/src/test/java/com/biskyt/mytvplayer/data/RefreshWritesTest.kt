@@ -130,6 +130,16 @@ class RefreshWritesTest {
     }
 
     @Test
+    fun `a channel is shown without what its category says, and keeps the provider's name`() = runBlocking {
+        val id = playlists.add("Home", provider.url, "me", "secret")
+        refresh(id)
+        val one = db.channels().get(id, 101)!!
+        assertEquals("CHANNEL ONE HD", one.shownName) // in "UK | ENTERTAINMENT"
+        assertEquals("UK: CHANNEL ONE HD", one.name) // for the guide matching
+        assertEquals("ARENA SPRTS 1 FHD", db.channels().get(id, 102)!!.shownName) // in "UK | SPORT"
+    }
+
+    @Test
     fun `a changed M3U film playlist writes only the films and episodes that changed`() = runBlocking {
         provider.vodM3u = """
             #EXTM3U

@@ -208,7 +208,7 @@ fun SearchScreen(initialQuery: String = "") {
                             it,
                             vm.nowNext,
                             now,
-                            { picked = Picked.Channel(it.streamId, it.name) },
+                            { picked = Picked.Channel(it.streamId, it.shownName) },
                             returnFocus(key),
                             favourite = it.streamId in favouriteChannels,
                             detail = results.channelCategories[it.categoryId]

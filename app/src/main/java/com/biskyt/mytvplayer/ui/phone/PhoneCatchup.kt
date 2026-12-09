@@ -57,7 +57,7 @@ fun PhoneCatchup(screen: Screen.Catchup, vm: CatchupViewModel) {
     val programmes = byDay?.get(day).orEmpty()
     PhoneTabFrame(Tab.CATCHUP) {
         Column(Modifier.fillMaxSize().background(Palette.background)) {
-            PageTop(stringResource(R.string.live_catchup_title, ch?.name.orEmpty()))
+            PageTop(stringResource(R.string.live_catchup_title, ch?.shownName.orEmpty()))
             PhoneChipRow(days, { it == day }, { it }) { d, chosen ->
                 PhoneChoiceChip(dayLabel(d), chosen) {
                     // Another day starts at its newest programme.

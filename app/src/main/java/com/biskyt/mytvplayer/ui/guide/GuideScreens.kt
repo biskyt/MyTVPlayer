@@ -726,9 +726,9 @@ private fun MatchRowCard(row: MatchRow, selected: Boolean, modifier: Modifier, o
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            ChannelLogo(ch.logoUrl, ch.name, 52.dp, 30.dp)
+            ChannelLogo(ch.logoUrl, ch.shownName, 52.dp, 30.dp)
             Column(Modifier.weight(1f)) {
-                Text(ch.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(ch.shownName, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Muted(row.guideName?.let { "$it (${row.sourceName})" } ?: stringResource(R.string.live_guide_no_data))
             }
             StatusChip(row)
@@ -807,7 +807,7 @@ private fun ChoicePanel(vm: GuideMatchingViewModel, modifier: Modifier) {
             return@Column
         }
         Muted(stringResource(R.string.live_guide_choose_for))
-        Text(ch.name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(ch.shownName, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
         // The channel's own guide id, from the provider's channel list: to compare with the choices' ids (the owner,
         // 2026-12-01).
         ch.providerEpgId?.takeIf { it.isNotBlank() }?.let { Muted(stringResource(R.string.live_guide_channel_id, it)) }

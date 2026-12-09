@@ -65,7 +65,7 @@ class GuideMatchingUiTest {
         compose.waitAdvancingClock(stepMs = 50) { compose.focusedText().isNotEmpty() }
         // The channel's row, with its guide channel under its name: not the filter box, which holds the name too.
         val row = compose.onAllNodes(
-            isFocused() and hasText("UK: CHANNEL ONE HD", substring = true) and hasText("Channel One (", substring = true)
+            isFocused() and hasText("CHANNEL ONE HD", substring = true) and hasText("Channel One (", substring = true)
         )
         assertTrue("Focus is on: ${compose.focusedText()}", row.fetchSemanticsNodes().isNotEmpty())
     }

@@ -361,11 +361,11 @@ fun ChannelRow(
                 textAlign = TextAlign.End,
                 modifier = Modifier.width(48.dp)
             )
-            ChannelLogo(ch.logoUrl, ch.name, favourite = favourite)
+            ChannelLogo(ch.logoUrl, ch.shownName, favourite = favourite)
             // Provider names are long ("US: NBC 4 (WDIV) DETROIT HD"), so the name gets the larger share of the row.
             Row(Modifier.weight(1.2f), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    ch.name,
+                    ch.shownName,
                     style = MaterialTheme.typography.titleSmall,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,

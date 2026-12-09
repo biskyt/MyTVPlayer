@@ -154,7 +154,7 @@ class ProgrammeInfoUiTest {
     @Test
     fun `channels found in search show what's on, as on Home`() {
         show(Screen.Search("CHANNEL ONE"))
-        waitFor("UK: CHANNEL ONE HD")
+        waitFor("CHANNEL ONE HD")
         waitFor("The Garden Planners")
         waitFor("then Next on one.uk")
     }

@@ -79,7 +79,7 @@ class PhoneGuideUiTest {
     /** The channel list, then the guide opened from its header's button, with Channel One's programme on now shown. */
     private fun openGuide() {
         show(Screen.Live(ChannelFilter.All))
-        compose.waitForText("UK: CHANNEL ONE HD", stepMs = 50)
+        compose.waitForText("CHANNEL ONE HD", stepMs = 50)
         compose.onNode(hasText("TV guide") and hasClickAction()).performClick()
         compose.waitAdvancingClock(stepMs = 50) { navigator.current.screen == Screen.Live(ChannelFilter.All, guide = true) }
         compose.waitForText("Now on one.uk", stepMs = 50)

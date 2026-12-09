@@ -95,7 +95,7 @@ class TopBarScreensUiTest {
     fun `backup has the top bar`() = hasTopBar(Screen.Backup, "Back up")
 
     @Test
-    fun `guide matching has the top bar`() = hasTopBar(Screen.GuideMatching(playlistId), "UK: CHANNEL ONE HD")
+    fun `guide matching has the top bar`() = hasTopBar(Screen.GuideMatching(playlistId), "CHANNEL ONE HD")
 
     @Test
     fun `first-run set-up has no top bar`() {

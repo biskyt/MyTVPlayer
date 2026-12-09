@@ -41,10 +41,10 @@ fun ChannelCard(
     TvCard(onClick = onClick, onLongClick = onLongClick, modifier = ambient.width(272.dp), glow = true) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                ChannelLogo(c.logoUrl, c.name, 64.dp, 38.dp, favourite)
+                ChannelLogo(c.logoUrl, c.shownName, 64.dp, 38.dp, favourite)
                 // Two lines fit beside the logo, so cards keep one height whatever their names.
                 Column(Modifier.padding(start = 10.dp).weight(1f, fill = false)) {
-                    Muted(c.name, maxLines = if (detail == null) 2 else 1)
+                    Muted(c.shownName, maxLines = if (detail == null) 2 else 1)
                     detail?.let { Muted(it) }
                 }
                 CatchupMark(c, Modifier.padding(start = 6.dp))

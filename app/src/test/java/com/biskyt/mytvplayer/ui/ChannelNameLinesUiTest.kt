@@ -89,11 +89,11 @@ class ChannelNameLinesUiTest {
     @Test
     fun `on Home's cards, which keep one height`() {
         show(Screen.Home)
-        compose.waitForText("UK: KITE KIDZ", stepMs = 50)
+        compose.waitForText("KITE KIDZ", stepMs = 50)
         assertFullLines()
         fun height(name: String) = compose.onAllNodes(hasText(name, substring = true) and hasClickAction()).fetchSemanticsNodes()
             .single().boundsInRoot.height
-        assertEquals(height(LONG), height("UK: KITE KIDZ"), 0.5f)
+        assertEquals(height(LONG), height("KITE KIDZ"), 0.5f)
     }
 
     @Test

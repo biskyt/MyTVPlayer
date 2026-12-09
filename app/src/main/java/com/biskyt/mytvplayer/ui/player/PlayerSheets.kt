@@ -86,9 +86,9 @@ fun <T> GuidePanel(vm: T) where T : PlaybackViewModel, T : GuidePlayer {
             verticalArrangement = Arrangement.spacedBy(10.bd)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                ChannelLogo(ch.logoUrl, ch.name, 64.dp, 40.dp)
+                ChannelLogo(ch.logoUrl, ch.shownName, 64.dp, 40.dp)
                 Column(Modifier.padding(start = 12.dp)) {
-                    BoardPanelTitle(ch.name, small = true)
+                    BoardPanelTitle(ch.shownName, small = true)
                     if (!LocalTouch.current) BoardPanelSubtitle(stringResource(R.string.player_guide_hint))
                 }
             }
@@ -223,7 +223,7 @@ fun PlayerSheet(sheet: PlaybackViewModel.Sheet, vm: PlaybackViewModel) {
                 }
                 // Its facts take the focus themselves (see ChannelInfoView).
                 PlaybackViewModel.Sheet.CHANNEL_INFO -> vm.infoChannel?.let { ch ->
-                    item { Header(ch.name, ch.numberLabel) }
+                    item { Header(ch.shownName, ch.numberLabel) }
                     item { ChannelInfoView(ch) }
                 }
                 PlaybackViewModel.Sheet.ABOUT -> vm.about?.let { p ->

@@ -463,7 +463,9 @@ class VodRepository(
         val lists = playlists.lists
         val images = lists.images(playlistId, type)
         val batch = rows(onProgress, images.renew)
-        val key = lists.readIfChanged(playlistId, type, client, list, read, categoryOf, onDownloaded) { batch.add(toEntity(it)) }
+        val key = lists.readIfChanged(playlistId, type, client, list, read, categoryOf, onDownloaded = onDownloaded) {
+            batch.add(toEntity(it))
+        }
         batch.flush()
         // The counts can change only when the list was read or a category was written.
         if (key != null || categoriesChanged) {

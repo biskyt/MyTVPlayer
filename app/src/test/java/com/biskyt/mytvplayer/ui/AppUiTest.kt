@@ -156,7 +156,7 @@ class AppUiTest {
         show(Screen.Home)
         waitFor("Your channels, on now")
         compose.runOnUiThread { navigator.reset(Screen.Live()) }
-        waitFor("UK: CHANNEL ONE HD")
+        waitFor("CHANNEL ONE HD")
         compose.runOnUiThread { navigator.reset(Screen.Live(guide = true)) }
         waitFor("Now on one.uk")
         // Backup asks for the storage permission there (declined here): the page still works for restoring a file.
@@ -167,7 +167,7 @@ class AppUiTest {
     @Test
     fun `moving through the list never changes channel and OK plays the focused one`() {
         show(Screen.Live())
-        waitFor("UK: KITE KIDZ")
+        waitFor("KITE KIDZ")
         compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
         compose.waitForIdle()
         assertEquals(Screen.Live(), navigator.current.screen)
@@ -179,7 +179,7 @@ class AppUiTest {
     @Test
     fun `long press opens channel options and leads to guide matching`() {
         show(Screen.Live())
-        waitFor("UK: CHANNEL ONE HD")
+        waitFor("CHANNEL ONE HD")
         // To the screen's own window: the options open in a window of their own while OK is still held.
         compose.onAllNodes(isRoot())[0].performKeyInput {
             keyDown(Key.DirectionCenter)
@@ -219,7 +219,7 @@ class AppUiTest {
     @Test
     fun `catch-up channels offer catch-up and start over, and the page replays a past programme`() {
         show(Screen.Live())
-        waitFor("UK: CHANNEL ONE HD")
+        waitFor("CHANNEL ONE HD")
         // To the screen's own window: the options open in a window of their own while OK is still held.
         compose.onAllNodes(isRoot())[0].performKeyInput {
             keyDown(Key.DirectionCenter)
@@ -239,7 +239,7 @@ class AppUiTest {
 
         // A channel without catch-up offers neither.
         compose.runOnUiThread { navigator.reset(Screen.Live()) }
-        waitFor("UK: ARENA SPRTS 1 FHD")
+        waitFor("ARENA SPRTS 1 FHD")
         press(Key.DirectionDown)
         // To the screen's own window: the options open in a window of their own while OK is still held.
         compose.onAllNodes(isRoot())[0].performKeyInput {
@@ -310,7 +310,7 @@ class AppUiTest {
 
         press(Key.Guide)
         waitFor("Now on one.uk")
-        compose.waitAdvancingClock { compose.focusedText().contains("UK: CHANNEL ONE HD") }
+        compose.waitAdvancingClock { compose.focusedText().contains("CHANNEL ONE HD") }
     }
 
     @Test
@@ -343,7 +343,7 @@ class AppUiTest {
         compose.waitAdvancingClock { compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
         compose.onNode(hasSetTextAction()).performTextInput("one")
         waitFor("Now on one.uk") // programme
-        waitFor("UK: CHANNEL ONE HD") // channel
+        waitFor("CHANNEL ONE HD") // channel
         compose.onRoot().captureRoboImage("screenshots/search.png")
         compose.onNode(hasSetTextAction()).performTextReplacement("padd")
         waitFor("Paddington 2")
@@ -355,9 +355,9 @@ class AppUiTest {
     @Test
     fun `a search result's options add it to favourites and open catch-up`() {
         show(Screen.Search("one"))
-        waitFor("UK: CHANNEL ONE HD")
+        waitFor("CHANNEL ONE HD")
         // Holding OK on the channel card (its long click) opens the options.
-        compose.onAllNodes(hasText("UK: CHANNEL ONE HD", substring = true) and hasClickAction(), useUnmergedTree = false)
+        compose.onAllNodes(hasText("CHANNEL ONE HD", substring = true) and hasClickAction(), useUnmergedTree = false)
             .onFirst().performSemanticsAction(SemanticsActions.OnLongClick)
         waitFor("Add to favourites")
         compose.onNode(hasText("Add to favourites")).performSemanticsAction(SemanticsActions.OnClick)
@@ -403,35 +403,35 @@ class AppUiTest {
     @Test
     fun `the guide stays on the category it was opened from`() {
         show(Screen.Live(ChannelFilter.Category("2")))
-        compose.waitAdvancingClock { compose.focusedText().contains("UK: ARENA SPRTS 1 FHD") }
+        compose.waitAdvancingClock { compose.focusedText().contains("ARENA SPRTS 1 FHD") }
         press(Key.Guide)
         compose.settle()
         compose.waitAdvancingClock { compose.focusedText().contains("No guide information") }
         compose.settle()
-        assertTrue(compose.onAllNodes(hasText("UK: KITE KIDZ")).fetchSemanticsNodes().isEmpty())
+        assertTrue(compose.onAllNodes(hasText("KITE KIDZ")).fetchSemanticsNodes().isEmpty())
         // Back to the list and to the guide again: still the same category.
         press(Key.Guide)
         compose.settle()
         press(Key.Guide)
         compose.settle()
-        assertTrue(compose.onAllNodes(hasText("UK: ARENA SPRTS 1 FHD")).fetchSemanticsNodes().isNotEmpty())
-        assertTrue(compose.onAllNodes(hasText("UK: KITE KIDZ")).fetchSemanticsNodes().isEmpty())
+        assertTrue(compose.onAllNodes(hasText("ARENA SPRTS 1 FHD")).fetchSemanticsNodes().isNotEmpty())
+        assertTrue(compose.onAllNodes(hasText("KITE KIDZ")).fetchSemanticsNodes().isEmpty())
 
         // Focus thrown at another category (as when the row with focus goes away) goes to the selected one instead…
         compose.onNode(hasText("All channels") and hasClickAction()).performSemanticsAction(SemanticsActions.RequestFocus)
         // The column moves focus a frame later: let (simulated) time pass while waiting.
         compose.waitAdvancingClock(100) { compose.focusedText().contains("SPORT", ignoreCase = true) }
-        assertTrue(compose.onAllNodes(hasText("UK: KITE KIDZ")).fetchSemanticsNodes().isEmpty())
+        assertTrue(compose.onAllNodes(hasText("KITE KIDZ")).fetchSemanticsNodes().isEmpty())
         // …and moving through the categories switches the list.
         press(Key.DirectionUp)
         compose.settle()
-        waitFor("UK: KITE KIDZ")
+        waitFor("KITE KIDZ")
     }
 
     @Test
     fun `left into the categories works when the list shown isn't among them`() {
         show(Screen.Live(ChannelFilter.Category("2")))
-        compose.waitAdvancingClock { compose.focusedText().contains("UK: ARENA SPRTS 1 FHD") }
+        compose.waitAdvancingClock { compose.focusedText().contains("ARENA SPRTS 1 FHD") }
         // The category shown goes from the column (e.g. unticked elsewhere) while its list is still up.
         runBlocking { app.container.db.categories().setIncluded(playlistId, com.biskyt.mytvplayer.data.db.CAT_LIVE, listOf("2"), false) }
         compose.waitAdvancingClock {
@@ -446,7 +446,7 @@ class AppUiTest {
     @Test
     fun `left from the channel list goes to the selected category`() {
         show(Screen.Live(ChannelFilter.Category("2")))
-        compose.waitAdvancingClock { compose.focusedText().contains("UK: ARENA SPRTS 1 FHD") }
+        compose.waitAdvancingClock { compose.focusedText().contains("ARENA SPRTS 1 FHD") }
         press(Key.DirectionLeft)
         // The column scrolls to the selected category first when it's out of view, so focus can take a moment.
         // The column moves focus a frame later: let (simulated) time pass while waiting.
@@ -475,8 +475,8 @@ class AppUiTest {
         compose.onNode(hasText("Catch-up") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
         compose.waitForIdle()
         assertEquals(Screen.Live(ChannelFilter.Catchup), navigator.current.screen)
-        compose.waitAdvancingClock(50) { compose.focusedText().contains("UK: CHANNEL ONE HD") }
-        assertTrue(compose.onAllNodes(hasText("UK: ARENA SPRTS 1 FHD")).fetchSemanticsNodes().isEmpty())
+        compose.waitAdvancingClock(50) { compose.focusedText().contains("CHANNEL ONE HD") }
+        assertTrue(compose.onAllNodes(hasText("ARENA SPRTS 1 FHD")).fetchSemanticsNodes().isEmpty())
         // Marked as having catch-up.
         assertTrue(compose.onAllNodes(hasContentDescription("Catch-up")).fetchSemanticsNodes().isNotEmpty())
         // Its column has the categories with catch-up channels.
@@ -491,7 +491,7 @@ class AppUiTest {
     @Test
     fun `back in the channel list goes to the filter`() {
         show(Screen.Live())
-        compose.waitAdvancingClock { compose.focusedText().contains("UK: CHANNEL ONE HD") }
+        compose.waitAdvancingClock { compose.focusedText().contains("CHANNEL ONE HD") }
         pressBack()
         assertTrue(compose.focusedText(), compose.focusedText().contains("Filter by name"))
         assertEquals(Screen.Live(), navigator.current.screen)
@@ -500,7 +500,7 @@ class AppUiTest {
     @Test
     fun `holding OK on a category offers to hide it`() {
         show(Screen.Live())
-        waitFor("UK: KITE KIDZ")
+        waitFor("KITE KIDZ")
         compose.onNode(
             hasText("Sport", substring = true, ignoreCase = true) and hasClickAction()
         ).performSemanticsAction(SemanticsActions.OnLongClick)
@@ -512,7 +512,7 @@ class AppUiTest {
         val included = runBlocking { app.container.db.categories().included(playlistId, com.biskyt.mytvplayer.data.db.CAT_LIVE) }
         assertTrue(included.none { it.categoryId == "2" })
         // Its channels go at once, and focus stays in the column.
-        assertTrue(compose.onAllNodes(hasText("UK: ARENA SPRTS 1 FHD")).fetchSemanticsNodes().isEmpty())
+        assertTrue(compose.onAllNodes(hasText("ARENA SPRTS 1 FHD")).fetchSemanticsNodes().isEmpty())
         compose.settle()
         assertTrue(compose.focusedText(), compose.focusedText().isNotBlank())
     }
@@ -547,7 +547,7 @@ class AppUiTest {
         assertTrue(compose.focusedText(), compose.focusedText().isNotBlank())
 
         waitFor("Recently watched")
-        compose.onNode(hasText("UK: ARENA SPRTS 1 FHD", substring = true) and hasClickAction())
+        compose.onNode(hasText("ARENA SPRTS 1 FHD", substring = true) and hasClickAction())
             .performSemanticsAction(SemanticsActions.OnLongClick)
         waitFor("Change guide source")
         compose.onNode(hasText("Remove from Recently watched")).performSemanticsAction(SemanticsActions.OnClick)
@@ -661,8 +661,8 @@ class AppUiTest {
         compose.runOnUiThread { navigator.reset(Screen.GuideMatching(playlistId, 102)) }
         waitFor("Arena Sports 1 HD")
         // Opened for one channel: only that channel is listed.
-        waitFor("UK: ARENA SPRTS 1 FHD")
-        assertTrue(compose.onAllNodes(hasText("UK: KITE KIDZ")).fetchSemanticsNodes().isEmpty())
+        waitFor("ARENA SPRTS 1 FHD")
+        assertTrue(compose.onAllNodes(hasText("KITE KIDZ")).fetchSemanticsNodes().isEmpty())
         compose.onRoot().captureRoboImage("screenshots/guide-matching.png")
 
         compose.runOnUiThread { navigator.reset(Screen.PlaybackSettings) }

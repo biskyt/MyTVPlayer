@@ -72,14 +72,14 @@ class FavouriteMarksUiTest {
     @Test
     fun `the tv guide marks favourite channels`() {
         show(Screen.Live(ChannelFilter.All, guide = true))
-        waitFor("UK: KITE KIDZ")
+        waitFor("KITE KIDZ")
         waitForHearts(2)
     }
 
     @Test
     fun `the channel list marks favourite channels`() {
         show(Screen.Live(ChannelFilter.All))
-        waitFor("UK: KITE KIDZ")
+        waitFor("KITE KIDZ")
         waitForHearts(2)
     }
 
@@ -103,7 +103,7 @@ class FavouriteMarksUiTest {
     @Test
     fun `search marks favourite channels`() {
         show(Screen.Search("kite"))
-        waitFor("UK: KITE KIDZ")
+        waitFor("KITE KIDZ")
         waitForHearts(1)
     }
 

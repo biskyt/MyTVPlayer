@@ -41,7 +41,9 @@ class XtreamLists(
 ) {
     /**
      * Reads the items of [type] in the included categories from [list], with [read], and gives each to [onItem]. Returns
-     * the key to [save] once the items are written, or null when nothing changed (nothing is read then). [onDownloaded]
+     * the key to [save] once the items are written, or null when nothing changed (nothing is read then). [extra] goes in
+     * the key too: what else the rows made from the items depend on (for channels, the rules of their short names and the
+     * names of their categories). [onDownloaded]
      * runs once the download ends, before any item is read: with how long the download took, or null when the list is
      * read as it downloads (too little space for its files).
      */
@@ -53,6 +55,7 @@ class XtreamLists(
         list: XtreamList,
         read: suspend (InputStream, suspend (T) -> Unit) -> Int,
         categoryOf: (T) -> String,
+        extra: String = "",
         onDownloaded: (Long?) -> Unit = {},
         onItem: suspend (T) -> Unit
     ): ListKey? {
@@ -79,7 +82,7 @@ class XtreamLists(
                 categories.forEach { category -> client.fetch(list, category) { read(it, readIncluded) } }
                 return ListKey(null, included)
             }
-            val key = key(type, included, parts)
+            val key = key(type, included, parts, extra)
             if (sums.key(playlistId, type) == key) return null
             // Before the first row is written: if this refresh stops part way, the old key must not match a later list.
             sums.forget(playlistId, type)
@@ -124,13 +127,13 @@ class XtreamLists(
     }
 
     /**
-     * The key of a list: its [FILING], its type, the categories included, and the category, the CRC-32 and the length of
-     * each request. The CRC-32 is fast on a weak CPU, but it has only 32 bits. With the length, a changed list must also
+     * The key of a list: its [FILING], its type, the categories included, the category, the CRC-32 and the length of
+     * each request, and the [extra] text. The CRC-32 is fast on a weak CPU, but it has only 32 bits. With the length, a changed list must also
      * keep its length to give the same key. SHA-256 joins this short text into the 64 bits of the key, so the key does not
      * add the collisions of a 32-bit sum.
      */
-    private fun key(type: String, included: Set<String>, parts: List<String>): Long {
-        val text = "$FILING|$type|${included.sorted()}|${parts.joinToString("|")}"
+    private fun key(type: String, included: Set<String>, parts: List<String>, extra: String): Long {
+        val text = "$FILING|$type|${included.sorted()}|${parts.joinToString("|")}|$extra"
         return ByteBuffer.wrap(MessageDigest.getInstance("SHA-256").digest(text.toByteArray())).long
     }
 
@@ -208,7 +211,8 @@ class XtreamLists(
          * How a list is read and filed. Bump it when the reading of a list (XtreamClient), the rows made from its items,
          * VodTitles.clean or the form of the key change: each playlist's lists are then read once more. The app's version
          * is not in the key, so an update that changes none of these reads no list again. 1: the first. 2: the length of
-         * each request in the key, and a 64-bit key. 3: more tags taken out of titles (1.55.2).
+         * each request in the key, and a 64-bit key. 3: more tags taken out of titles (1.55.2). The rules of channels'
+         * short names are in the key of the channels only (ShortChannelNames.RULES).
          */
         private const val FILING = 3
 

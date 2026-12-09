@@ -103,8 +103,8 @@ class MoveFavouritesUiTest {
     @Test
     fun `on Home, a favourite channel moves along its row and stays there with OK`() {
         show(Screen.Home)
-        waitFor("UK: KITE KIDZ")
-        move("UK: CHANNEL ONE HD")
+        waitFor("KITE KIDZ")
+        move("CHANNEL ONE HD")
         press(Key.DirectionRight)
         waitForOrder(CAT_LIVE, listOf(102L, 101L, 103L))
         press(Key.DirectionRight)
@@ -114,7 +114,7 @@ class MoveFavouritesUiTest {
             compose.onAllNodes(hasText("Back to cancel", substring = true)).fetchSemanticsNodes().isEmpty()
         }
         // Focus stays on the channel just placed.
-        compose.waitAdvancingClock(stepMs = 50) { focused("UK: CHANNEL ONE HD") }
+        compose.waitAdvancingClock(stepMs = 50) { focused("CHANNEL ONE HD") }
         // Moving is over: the arrows move focus again, not the channel.
         press(Key.DirectionLeft)
         compose.waitAdvancingClock(stepMs = 50) { true }
@@ -124,8 +124,8 @@ class MoveFavouritesUiTest {
     @Test
     fun `on Home, Back puts the row back as it was`() {
         show(Screen.Home)
-        waitFor("UK: KITE KIDZ")
-        move("UK: KITE KIDZ")
+        waitFor("KITE KIDZ")
+        move("KITE KIDZ")
         press(Key.DirectionLeft)
         waitForOrder(CAT_LIVE, listOf(101L, 103L, 102L))
         back()
@@ -135,8 +135,8 @@ class MoveFavouritesUiTest {
     @Test
     fun `in Live TV's Favourites, a channel moves up and down`() {
         show(Screen.Live(ChannelFilter.Favourites))
-        waitFor("UK: KITE KIDZ")
-        move("UK: CHANNEL ONE HD")
+        waitFor("KITE KIDZ")
+        move("CHANNEL ONE HD")
         press(Key.DirectionDown)
         waitForOrder(CAT_LIVE, listOf(102L, 101L, 103L))
         press(Key.DirectionCenter)
@@ -146,8 +146,8 @@ class MoveFavouritesUiTest {
     @Test
     fun `outside Favourites, channels can't be moved`() {
         show(Screen.Live(ChannelFilter.All))
-        waitFor("UK: KITE KIDZ")
-        compose.onAllNodes(hasText("UK: KITE KIDZ", substring = true) and hasClickAction())[0]
+        waitFor("KITE KIDZ")
+        compose.onAllNodes(hasText("KITE KIDZ", substring = true) and hasClickAction())[0]
             .performSemanticsAction(SemanticsActions.OnLongClick)
         waitFor("Hide channel")
         assertTrue(compose.onAllNodes(hasText("Move", substring = true)).fetchSemanticsNodes().isEmpty())
