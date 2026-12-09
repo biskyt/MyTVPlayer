@@ -84,7 +84,8 @@ object LauncherImages {
      * [url]'s picture from the picture cache, or null. The file is opened while the cache holds it: it stays readable
      * after the cache replaces or removes it. What a server sent in place of the picture (an error page) is removed from
      * the cache after [RETRY_MS], so that it is downloaded again: the loader would read it from the cache, and fail, until
-     * the cache drops it. Not sooner, as the launcher asks for its cards' pictures often.
+     * the cache drops it. Not sooner, as the launcher asks for its cards' pictures often. A file from the future (the clock
+     * was put back, as on a TV before it sets its time) is downloaded again too.
      */
     private fun cached(loader: ImageLoader, url: String): ParcelFileDescriptor? {
         val cache = loader.diskCache ?: return null
@@ -92,7 +93,7 @@ object LauncherImages {
         val picture = cache.openSnapshot(url)?.use { s ->
             val file = s.data.toFile()
             when {
-                !isPicture(file) -> null.also { retry = System.currentTimeMillis() - file.lastModified() >= RETRY_MS }
+                !isPicture(file) -> null.also { retry = System.currentTimeMillis() - file.lastModified() !in 0 until RETRY_MS }
                 file.length() <= MAX_BYTES -> ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
                 else -> null
             }
