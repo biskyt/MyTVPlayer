@@ -373,7 +373,7 @@ interface ChannelDao {
     @Query("UPDATE channel SET sortOrder = :order, position = COALESCE(:order, number) WHERE playlistId = :pid AND streamId = :id")
     suspend fun setSortOrder(pid: Long, id: Long, order: Int?)
 
-    @Query("SELECT * FROM channel WHERE playlistId = :pid AND hidden = 1 AND $CHANNEL_OPEN ORDER BY name")
+    @Query("SELECT * FROM channel WHERE playlistId = :pid AND hidden = 1 AND $CHANNEL_OPEN ORDER BY COALESCE(shortName, name)")
     fun observeHidden(pid: Long): Flow<List<ChannelEntity>>
 
     @Query("SELECT streamId, name, providerEpgId FROM channel WHERE playlistId = :pid")
@@ -689,7 +689,7 @@ interface EpgDao {
      * Scans every stored programme (only guide channels in use, for a few days), so search asks for 3+ letters.
      */
     @Query(
-        """SELECT m.streamId, c.name AS channelName, c.logoUrl, p.startMs + m.offsetMinutes * 60000 AS startMs,
+        """SELECT m.streamId, COALESCE(c.shortName, c.name) AS channelName, c.logoUrl, p.startMs + m.offsetMinutes * 60000 AS startMs,
                   p.stopMs + m.offsetMinutes * 60000 AS stopMs, p.title, p.subtitle
            FROM programme p JOIN channel_epg_mapping m ON m.sourceId = p.sourceId AND m.xmlId = p.xmlId
            JOIN channel c ON c.playlistId = m.playlistId AND c.streamId = m.streamId

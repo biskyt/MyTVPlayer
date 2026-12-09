@@ -119,6 +119,19 @@ class XtreamListsTest {
     }
 
     @Test
+    fun `a category's new name makes the next refresh read the channels, for their short names`() = runBlocking {
+        val id = playlists.add("Home", provider.url, "me", "secret")
+        channelsRead(id)
+        vodRead(id)
+        assertEquals("CHANNEL ONE HD", db.channels().get(id, 101)!!.shownName)
+
+        provider.categories = provider.categories.map { if (it.first == "1") it.copy(second = "FR: ENTERTAINMENT") else it }
+        assertTrue(channelsRead(id))
+        assertEquals("UK: CHANNEL ONE HD", db.channels().get(id, 101)!!.shownName)
+        assertEquals("films and series are not read again", false, vodRead(id))
+    }
+
+    @Test
     fun `a category ticked or unticked makes the next refresh read the list`() = runBlocking {
         val id = playlists.add("Home", provider.url, "me", "secret")
         channelsRead(id)

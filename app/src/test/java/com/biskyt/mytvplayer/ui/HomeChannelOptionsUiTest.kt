@@ -65,8 +65,8 @@ class HomeChannelOptionsUiTest {
     private fun openOptions() {
         val navigator = navigators.new(Screen.Home)
         compose.setContent { MyTvTheme { NavHost(remember { navigator }) { ScreenContent(it) } } }
-        compose.waitForText("UK: CHANNEL ONE HD", stepMs = 50)
-        val card = compose.onNode(hasText("UK: CHANNEL ONE HD", substring = true) and hasClickAction())
+        compose.waitForText("CHANNEL ONE HD", stepMs = 50)
+        val card = compose.onNode(hasText("CHANNEL ONE HD", substring = true) and hasClickAction())
         card.performSemanticsAction(SemanticsActions.RequestFocus)
         card.performSemanticsAction(SemanticsActions.OnLongClick)
         compose.waitForText("Channel info", stepMs = 50)
@@ -99,7 +99,7 @@ class HomeChannelOptionsUiTest {
         compose.waitAdvancingClock(50) { runBlocking { app.container.db.channels().get(playlistId, 101)?.hidden == true } }
         assertTrue(
             "its card stays on Favourites",
-            compose.onAllNodes(hasText("UK: CHANNEL ONE HD", substring = true)).fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodes(hasText("CHANNEL ONE HD", substring = true)).fetchSemanticsNodes().isNotEmpty()
         )
     }
 }

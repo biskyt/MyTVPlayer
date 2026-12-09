@@ -216,7 +216,7 @@ fun CategoriesScreen(playlistId: Long, firstRun: Boolean) {
     val query = vm.query.trim()
     // Their names are in the app's language: built again when it changes (LocalConfiguration follows it).
     val groups = remember(categories, query, LocalConfiguration.current) { vm.groups(categories, query) }
-    val hiddenShown = remember(hidden, query) { hidden.filter { matchesFilter(it.name, query) } }
+    val hiddenShown = remember(hidden, query) { hidden.filter { matchesFilter(it.shownName, query) } }
     if (vm.selectedGroup == CategoriesViewModel.UNSET && groups.isNotEmpty()) vm.selectedGroup = groups.first().code
     val done: () -> Unit = {
         vm.finish(firstRun)
@@ -387,7 +387,7 @@ private fun LazyListScope.groupList(lists: CategoryLists, groups: LazyListScope.
             TvCard(onClick = { vm.unhide(ch) }, color = Palette.surfaceLow, modifier = Modifier.fillMaxWidth(), fill = true) {
                 Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                     Text(
-                        ch.name,
+                        ch.shownName,
                         style = MaterialTheme.typography.bodyLarge,
                         modifier = Modifier.weight(1f),
                         maxLines = 1,

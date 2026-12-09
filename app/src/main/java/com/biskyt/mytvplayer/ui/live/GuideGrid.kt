@@ -600,9 +600,9 @@ private fun FocusedInfo(highlight: GuideHighlight, now: Long) {
             // The day too, when it isn't today: the times alone don't say how far ahead the guide is.
             val day = formatDay(p.startMs, now).takeIf { !isToday(p.startMs, now) }
             val time = listOfNotNull(day, formatRange(p.startMs, p.stopMs)).joinToString(" ")
-            Muted("${ch.name} · $time" + (about?.let { " · $it" } ?: ""), maxLines = 2)
+            Muted("${ch.shownName} · $time" + (about?.let { " · $it" } ?: ""), maxLines = 2)
         } else {
-            Text(ch.name, style = MaterialTheme.typography.titleMedium)
+            Text(ch.shownName, style = MaterialTheme.typography.titleMedium)
             Muted(stringResource(R.string.common_no_guide))
         }
     }
@@ -651,10 +651,10 @@ private fun GuideRow(
     Row(Modifier.fillMaxWidth().height(60.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.width(ChannelColumn).padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(ch.numberLabel, style = MaterialTheme.typography.bodyMedium, color = Palette.textDim, modifier = Modifier.width(44.dp))
-            ChannelLogo(ch.logoUrl, ch.name, 56.dp, 34.dp, favourite)
+            ChannelLogo(ch.logoUrl, ch.shownName, 56.dp, 34.dp, favourite)
             // A size down from the list's, on two lines: most channel names fit in full.
             Text(
-                ch.name,
+                ch.shownName,
                 style = MaterialTheme.typography.bodyMedium,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,

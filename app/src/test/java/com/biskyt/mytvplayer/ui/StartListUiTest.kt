@@ -82,29 +82,29 @@ class StartListUiTest {
     @Test
     fun `Live TV opens on all channels until there are favourites, then on Favourites`() {
         open(Screen.Live())
-        waitFor("UK: KITE KIDZ")
+        waitFor("KITE KIDZ")
         runBlocking { app.container.channels.setFavourite(playlistId, 101, true) }
         go(Screen.Home)
         go(Screen.Live())
-        waitFor("UK: CHANNEL ONE HD")
-        waitGone("UK: KITE KIDZ")
+        waitFor("CHANNEL ONE HD")
+        waitGone("KITE KIDZ")
     }
 
     @Test
     fun `a Live TV list picked is kept while the app is open, and not once it has been closed`() {
         runBlocking { app.container.channels.setFavourite(playlistId, 101, true) }
         open(Screen.Live())
-        waitFor("UK: CHANNEL ONE HD")
+        waitFor("CHANNEL ONE HD")
         pick("SPORT")
-        waitFor("UK: ARENA SPRTS 1 FHD")
+        waitFor("ARENA SPRTS 1 FHD")
         go(Screen.Home)
         go(Screen.Live())
-        waitFor("UK: ARENA SPRTS 1 FHD")
-        waitGone("UK: CHANNEL ONE HD")
+        waitFor("ARENA SPRTS 1 FHD")
+        waitGone("CHANNEL ONE HD")
 
         open(Screen.Live())
-        waitFor("UK: CHANNEL ONE HD")
-        waitGone("UK: ARENA SPRTS 1 FHD")
+        waitFor("CHANNEL ONE HD")
+        waitGone("ARENA SPRTS 1 FHD")
     }
 
     @Test

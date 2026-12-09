@@ -308,6 +308,23 @@ class MigrationTest {
     }
 
     @Test
+    fun `version 18 to 19 keeps channels, with no short name until their list is read again`() {
+        helper.createDatabase("migration-test-19", 18).use { db ->
+            db.execSQL(
+                "INSERT INTO channel (playlistId, streamId, number, name, categoryId, archiveDays, hidden, position, radio) " +
+                    "VALUES (1, 101, 1, 'UK: One', '1', 3, 0, 1, 0)"
+            )
+        }
+        helper.runMigrationsAndValidate("migration-test-19", 19, true).use { db ->
+            db.query("SELECT name, shortName FROM channel").use {
+                it.moveToFirst()
+                assertEquals("UK: One", it.getString(0))
+                assertTrue(it.isNull(1))
+            }
+        }
+    }
+
+    @Test
     fun `version 15 to 17 keeps channels, films, series and episodes, with their indexes, and no syncStamp`() {
         val before = helper.createDatabase("migration-test-17", 15).use { db ->
             db.execSQL(

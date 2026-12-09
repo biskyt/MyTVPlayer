@@ -473,7 +473,7 @@ class RepositoriesTest {
         assertEquals(listOf("UK: KITE KIDZ"), find("kite").channels.map { it.name })
         val news = find("on one.uk")
         assertEquals(listOf("Now on one.uk", "Next on one.uk"), news.programmes.map { it.title })
-        assertEquals("UK: CHANNEL ONE HD", news.programmes.first().channelName)
+        assertEquals("CHANNEL ONE HD", news.programmes.first().channelName) // without what its category says
         assertTrue(find("on").programmes.isEmpty()) // the guide needs 3+ letters
         assertEquals(listOf("Paddington 2"), find("padd").movies.map { it.title })
         assertEquals(listOf("Line of Duty"), find("duty").series.map { it.title })

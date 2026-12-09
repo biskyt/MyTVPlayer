@@ -121,7 +121,7 @@ internal fun PhoneSearch(vm: SearchViewModel) {
                     results.channels,
                     wide,
                     vm.nowNext,
-                    { picked = Picked.Channel(it.streamId, it.name) },
+                    { picked = Picked.Channel(it.streamId, it.shownName) },
                     favouriteChannels,
                     { results.channelCategories[it.categoryId] }
                 ) { play(it.streamId) }

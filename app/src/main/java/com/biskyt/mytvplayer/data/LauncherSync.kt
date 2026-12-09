@@ -212,7 +212,7 @@ class LauncherSync(
     )
 
     private fun ChannelEntity.card() =
-        RowCard("$playlistId:$streamId", name, logoUrl, open(LauncherTarget(LauncherTarget.CHANNEL, playlistId, streamId)))
+        RowCard("$playlistId:$streamId", shownName, logoUrl, open(LauncherTarget(LauncherTarget.CHANNEL, playlistId, streamId)))
 
     /**
      * Writes the cards from [cards] (under [writes]), unless they were written last ([again]: also then). The rows made

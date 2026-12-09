@@ -12,7 +12,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import com.biskyt.mytvplayer.core.epg.CategoryLanguageDetector
 
 @Database(
-    version = 18,
+    version = 19,
     exportSchema = true,
     // 2: M3U playlists (playlist.kind; channel.streamUrl/userAgent/referrer).
     // 3: movies and series (category.type; movie, series, watch_progress, vod_favourite).
@@ -31,6 +31,7 @@ import com.biskyt.mytvplayer.core.epg.CategoryLanguageDetector
     // 16: the key of each Xtream list that a playlist's last refresh wrote (list_sum).
     // 17: no syncStamp in channel, movie, series and episode (see DropSyncStamp).
     // 18: when a list last wrote its new image keys (list_sum.imagesAt; see XtreamLists.images).
+    // 19: channels' short names (channel.shortName; see ShortChannelNames).
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
@@ -47,7 +48,8 @@ import com.biskyt.mytvplayer.core.epg.CategoryLanguageDetector
         AutoMigration(from = 14, to = 15),
         AutoMigration(from = 15, to = 16),
         AutoMigration(from = 16, to = 17, spec = AppDatabase.DropSyncStamp::class),
-        AutoMigration(from = 17, to = 18)
+        AutoMigration(from = 17, to = 18),
+        AutoMigration(from = 18, to = 19)
     ],
     entities = [
         PlaylistEntity::class, CategoryEntity::class, ChannelEntity::class, FavouriteEntity::class, RecentEntity::class,

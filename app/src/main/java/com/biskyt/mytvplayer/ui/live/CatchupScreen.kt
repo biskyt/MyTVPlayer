@@ -138,7 +138,7 @@ fun CatchupScreen(screen: Screen.Catchup) {
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    stringResource(R.string.live_catchup_title, ch?.name.orEmpty()),
+                    stringResource(R.string.live_catchup_title, ch?.shownName.orEmpty()),
                     style = MaterialTheme.typography.headlineSmall,
                     maxLines = 1
                 )

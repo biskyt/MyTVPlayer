@@ -63,7 +63,7 @@ class GuideFocusUiTest {
         compose.setContent {
             MyTvTheme { NavHost(remember { navigators.new(Screen.Live(ChannelFilter.Category("2"))) }) { ScreenContent(it) } }
         }
-        compose.waitAdvancingClock { compose.focusedText().contains("UK: ARENA SPRTS 1 FHD") }
+        compose.waitAdvancingClock { compose.focusedText().contains("ARENA SPRTS 1 FHD") }
         // Database answers wait until let through, so the guide row's programmes are still on their way…
         val held = LinkedBlockingQueue<Runnable>()
         ArchTaskExecutor.getInstance().setDelegate(

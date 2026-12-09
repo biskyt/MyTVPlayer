@@ -90,7 +90,7 @@ class BackFromHomeTest {
     fun `back on another screen goes to the home screen first`() {
         openHome()
         compose.onNode(hasText("Live TV") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
-        compose.waitForText("UK: CHANNEL ONE HD", stepMs = 50)
+        compose.waitForText("CHANNEL ONE HD", stepMs = 50)
         // The first Back moves the focus to the list's filter box; the second goes to the home screen.
         back()
         compose.settle()

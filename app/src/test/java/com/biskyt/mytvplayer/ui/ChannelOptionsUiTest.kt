@@ -59,7 +59,7 @@ class ChannelOptionsUiTest {
         runBlocking { app.container.addHomeTv(provider) }
         val navigator = navigators.new(Screen.Live(ChannelFilter.All))
         compose.setContent { MyTvTheme { NavHost(remember { navigator }) { ScreenContent(it) } } }
-        compose.waitForText("UK: CHANNEL ONE HD", stepMs = 50)
+        compose.waitForText("CHANNEL ONE HD", stepMs = 50)
         // Held OK, to the screen's own window: the options open in a window of their own (see AppUiTest).
         compose.onAllNodes(isRoot())[0].performKeyInput {
             keyDown(Key.DirectionCenter)

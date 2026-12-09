@@ -64,10 +64,10 @@ class SearchResultsUiTest {
     fun `channels show their category, and their options have Channel info`() {
         // The owner, 2026-11-26: a channel found says where it is from, on its card and in Channel info.
         show(Screen.Search("CHANNEL ONE"))
-        compose.waitForText("UK: CHANNEL ONE HD")
+        compose.waitForText("CHANNEL ONE HD")
         compose.waitForText("UK | ENTERTAINMENT")
         // Holding OK on the card (its long click) opens the options that Live TV and Home give a channel.
-        compose.onAllNodes(hasText("UK: CHANNEL ONE HD", substring = true) and hasClickAction())[0]
+        compose.onAllNodes(hasText("CHANNEL ONE HD", substring = true) and hasClickAction())[0]
             .performSemanticsAction(SemanticsActions.OnLongClick)
         compose.waitForText("Channel info")
         compose.onNode(hasText("Channel info") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)

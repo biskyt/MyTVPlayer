@@ -128,9 +128,9 @@ fun ChannelOptionsPanel(
     // The channel's guide is a list of its own, which does not go in a scrolling column.
     BoardPanel(onDismiss = { if (view != View.OPTIONS) view = View.OPTIONS else onDismiss() }, scroll = view != View.GUIDE) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 6.bd)) {
-            ChannelLogo(ch.logoUrl, ch.name, 72.dp, 44.dp)
+            ChannelLogo(ch.logoUrl, ch.shownName, 72.dp, 44.dp)
             Column(Modifier.padding(start = 14.dp)) {
-                BoardPanelTitle(ch.name)
+                BoardPanelTitle(ch.shownName)
                 BoardPanelSubtitle(ch.numberLabel)
             }
         }

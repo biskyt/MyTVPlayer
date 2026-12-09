@@ -3,6 +3,7 @@ package com.biskyt.mytvplayer.data
 import androidx.room.withTransaction
 import com.biskyt.mytvplayer.R
 import com.biskyt.mytvplayer.appString
+import com.biskyt.mytvplayer.core.epg.ShortChannelNames
 import com.biskyt.mytvplayer.core.m3u.M3uCatchup
 import com.biskyt.mytvplayer.core.m3u.M3uParser
 import com.biskyt.mytvplayer.core.net.IpLookup
@@ -305,6 +306,10 @@ class PlaylistRepository(
     private suspend fun syncXtream(p: PlaylistEntity, playlistId: Long, onDownloaded: (Long?) -> Unit, onProgress: (Int) -> Unit): Int {
         val client = client(p)
         val categoriesChanged = refreshCategories(playlistId)
+        val live = categories.all(playlistId, CAT_LIVE)
+        val shortNames = ShortChannelNames.Names(live.associate { it.categoryId to it.name }::get)
+        // A new rule, or a category's new name, gives new short names: the list is read again.
+        val namesKey = live.filter { it.included }.joinToString("|", "${ShortChannelNames.RULES}|") { "${it.categoryId}=${it.name}" }
         val images = lists.images(playlistId, CAT_LIVE)
         val out = ChannelWriter(playlistId, onProgress, images.renew)
         val key = lists.readIfChanged(
@@ -314,6 +319,7 @@ class PlaylistRepository(
             XtreamList.LIVE,
             client::liveStreams,
             XtreamLiveStream::categoryId,
+            namesKey,
             onDownloaded
         ) { s ->
             out.add(
@@ -321,7 +327,7 @@ class PlaylistRepository(
                     playlistId = playlistId, streamId = s.streamId, number = s.number, name = s.name, categoryId = s.categoryId,
                     logoUrl = s.logoUrl, providerEpgId = s.epgChannelId, archiveDays = s.archiveDays,
                     hidden = out.hidden(s.streamId), sortOrder = out.sortOrder(s.streamId),
-                    radio = s.radio
+                    radio = s.radio, shortName = shortNames.of(s.name, s.categoryId)
                 )
             )
         }
@@ -351,6 +357,7 @@ class PlaylistRepository(
             val groups = LinkedHashSet<String>()
             val out = ChannelWriter(p.id, onProgress)
             val ids = HashSet<Long>()
+            val shortNames = ShortChannelNames.Names { M3uCategories.category(it).name }
             var index = 0
             val guides = file.bufferedReader().use { reader ->
                 M3uParser.parse(reader) { e ->
@@ -370,7 +377,8 @@ class PlaylistRepository(
                             archiveDays = if (catchup == null) 0 else M3uCatchup.daysFor(e.catchupDays),
                             hidden = out.hidden(id), sortOrder = out.sortOrder(id),
                             streamUrl = e.url, userAgent = e.userAgent, referrer = e.referrer,
-                            catchupType = catchup, catchupSource = e.catchupSource, radio = e.radio
+                            catchupType = catchup, catchupSource = e.catchupSource, radio = e.radio,
+                            shortName = shortNames.of(e.name, group)
                         )
                     )
                 }

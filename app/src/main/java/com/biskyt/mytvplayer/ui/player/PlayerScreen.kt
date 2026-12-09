@@ -527,10 +527,10 @@ internal fun ChannelControls(
     val accent = LocalAccent.current
     ControlsPanel {
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(22.dp)) {
-            ChannelLogo(ch.logoUrl, ch.name, 110.dp, 66.dp)
+            ChannelLogo(ch.logoUrl, ch.shownName, 110.dp, 66.dp)
             Column(Modifier.weight(1f)) {
                 Muted(ch.numberAndName(line))
-                Text(title ?: ch.name, style = MaterialTheme.typography.displaySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(title ?: ch.shownName, style = MaterialTheme.typography.displaySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 vm.about?.let { ProgrammeAbout(it, maxLines = 2) }
             }
             next?.let { (startMs, nextTitle) ->

@@ -44,10 +44,23 @@ object ChannelNames {
      * "gb"), or null. Only codes that name a country, and not a language or a region too, count: "EN:", "AR:" (Arabic),
      * "LA:" (Latin America), "IS:" (Israel for providers) and "HD:" say nothing.
      */
-    fun country(name: String): String? {
-        val code = prefix.find(name)?.groupValues?.get(1)?.lowercase() ?: return null
-        return countryAliases[code] ?: code.takeIf { it in isoCountries && it !in notCountries }
+    fun country(name: String): String? = prefix.find(name)?.groupValues?.get(1)?.let(::codeCountry)
+
+    /** The country that a 2-letter code, "UK" or "USA" names, as a lower-case ISO code, or null (as [country]). */
+    fun codeCountry(code: String): String? {
+        val c = code.lowercase()
+        return countryAliases[c] ?: c.takeIf { it in isoCountries && it !in notCountries }
     }
+
+    /** The country of a code as providers write it: as [codeCountry], and other 3-letter codes too ("CAN", "ESP"). */
+    fun providerCountry(code: String): String? = codeCountry(code) ?: iso3[code.uppercase(Locale.ROOT)]
+
+    private val iso3 by lazy { Locale.getISOCountries().associate { Locale("", it).isO3Country to it.lowercase() } }
+
+    /** Whether [code] is a US state's code ("CA", "NY"). */
+    fun isStateCode(code: String): Boolean = code.lowercase(Locale.ROOT) in stateCodes
+
+    private val stateCodes by lazy { states.values.toHashSet() }
 
     private val countryAliases = mapOf("uk" to "gb", "usa" to "us")
     private val isoCountries = Locale.getISOCountries().mapTo(HashSet()) { it.lowercase() }

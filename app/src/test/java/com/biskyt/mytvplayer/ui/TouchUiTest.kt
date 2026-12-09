@@ -78,8 +78,8 @@ class TouchUiTest {
         assertEquals(Screen.PlaylistEdit(null, firstRun = true), navigator.current.screen)
 
         compose.runOnUiThread { navigator.reset(Screen.Live()) }
-        waitFor(hasText("UK: CHANNEL ONE HD"), "the channel list")
-        compose.onNode(hasText("UK: CHANNEL ONE HD")).performTouchInput { longClick() }
+        waitFor(hasText("CHANNEL ONE HD"), "the channel list")
+        compose.onNode(hasText("CHANNEL ONE HD")).performTouchInput { longClick() }
         waitFor(hasText("Add to favourites"), "the channel's options")
     }
 

@@ -197,7 +197,7 @@ class PlayerKeysUiTest {
         press(Key.DirectionLeft) // round to the last channel, Kite Kids
         waitFor("Now on kite.uk")
         press(Key.DirectionLeft)
-        waitFor("UK: ARENA SPRTS 1 FHD") // which has no guide
+        waitFor("ARENA SPRTS 1 FHD") // which has no guide
         press(Key.DirectionLeft)
         waitFor("Now on one.uk")
     }

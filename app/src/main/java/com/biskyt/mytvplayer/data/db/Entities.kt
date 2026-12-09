@@ -296,8 +296,16 @@ data class ChannelEntity(
     val catchupType: String? = null,
     val catchupSource: String? = null,
     /** A radio station, as the provider marks it (see ChannelKinds): read with the channel, at no extra cost. */
-    @ColumnInfo(defaultValue = "0") val radio: Boolean = false
-)
+    @ColumnInfo(defaultValue = "0") val radio: Boolean = false,
+    /**
+     * The name shown, without what its category says already (ShortChannelNames), or null to show [name]. [name] stays
+     * the provider's, for the guide matching.
+     */
+    val shortName: String? = null
+) {
+    /** The name to show. */
+    val shownName: String get() = shortName ?: name
+}
 
 /** [position]: where the user put it (0, as for favourites from before 1.2.0, keeps channel-number order). */
 @Entity(tableName = "favourite", primaryKeys = ["playlistId", "streamId"])

@@ -79,13 +79,13 @@ class ParentalUiTest {
     fun `a restricted category asks for the PIN, then shows its channels`() {
         show(Screen.Live(ChannelFilter.Category("1")))
         waitFor("This category is restricted.")
-        assertFalse(shown("UK: CHANNEL ONE HD"))
+        assertFalse(shown("CHANNEL ONE HD"))
 
         compose.onNode(hasText("Enter PIN") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
         typePin("1111")
         waitFor("Wrong PIN. Try again.")
         typePin("1234")
-        waitFor("UK: CHANNEL ONE HD")
+        waitFor("CHANNEL ONE HD")
         compose.waitAdvancingClock { !shown("This category is restricted.") }
     }
 

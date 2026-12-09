@@ -82,14 +82,14 @@ class PhoneTouchUiTest {
         show(Screen.Home)
         compose.waitForText("Recently watched", stepMs = 50)
         compose.waitAdvancingClock(stepMs = 50) {
-            compose.onAllNodes(hasText("UK: CHANNEL ONE HD")).fetchSemanticsNodes().size == 2
+            compose.onAllNodes(hasText("CHANNEL ONE HD")).fetchSemanticsNodes().size == 2
         }
     }
 
     @Test
     fun `hiding a category that is not shown leaves the list shown as it is`() {
         show(Screen.Live(ChannelFilter.All))
-        compose.waitForText("UK: CHANNEL ONE HD", stepMs = 50)
+        compose.waitForText("CHANNEL ONE HD", stepMs = 50)
         // The chips scroll sideways: the row is brought to the category's chip first.
         val sport = hasText("SPORT", substring = true, ignoreCase = true) and hasClickAction()
         compose.onNode(hasScrollAction() and hasAnyDescendant(hasText("All channels"))).performScrollToNode(sport)

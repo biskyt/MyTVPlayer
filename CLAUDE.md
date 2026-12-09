@@ -117,6 +117,11 @@ See also:
       of every type look the same and sort near the end (the owner, 2026-11-03).
     - An episode's name is shown without what its page shows already: the language tag, the series' name and the
       episode code, in any order (`VodTitles.episodeName`; the owner, 2026-11-05). The provider's name is saved as it is.
+    - A channel's name is shown without a prefix that its category says already: the category's country or code, its
+      words, or a short form of them ("T2:" in "NL: TELE2"; the owner, 2026-12-09). `ShortChannelNames` (core) makes
+      `ChannelEntity.shortName` when a list is read; screens show `shownName`. The guide matching uses the provider's
+      `name`, so a change to these rules does not match channels again. When the rules change, bump
+      `ShortChannelNames.RULES`: it is in the key of the channel lists only, so films and series are not read again.
 - **Category columns are in A to Z order** of the names shown (`distinctLabels`), after the fixed entries (the owner,
   2026-11-03).
 - **Saved data stays language-neutral.** The app saves blank values, ids or codes and names them when shown:
