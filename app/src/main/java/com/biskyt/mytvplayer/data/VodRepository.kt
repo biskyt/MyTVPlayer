@@ -154,6 +154,10 @@ class VodRepository(
     fun observeFavouriteCards(playlistId: Long, type: String, limit: Int): Flow<List<VodCard>> =
         if (type == CAT_MOVIE) vod.observeMovieFavourites(playlistId, limit) else vod.observeSeriesFavourites(playlistId, limit)
 
+    /** Favourite [type] (CAT_MOVIE or CAT_SERIES) [id]'s card, or null if it is not a favourite (any more). */
+    suspend fun favouriteCard(playlistId: Long, type: String, id: Long): VodCard? =
+        if (type == CAT_MOVIE) vod.movieFavourite(playlistId, id) else vod.seriesFavourite(playlistId, id)
+
     /** A new favourite goes at the end of the user's order. */
     suspend fun setFavourite(playlistId: Long, type: String, id: Long, favourite: Boolean) {
         val position = if (favourite) {

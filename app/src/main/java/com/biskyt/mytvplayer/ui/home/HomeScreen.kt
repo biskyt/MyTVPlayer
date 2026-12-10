@@ -81,7 +81,6 @@ import com.biskyt.mytvplayer.ui.common.ProgressLine
 import com.biskyt.mytvplayer.ui.common.SectionTitle
 import com.biskyt.mytvplayer.ui.common.Tab
 import com.biskyt.mytvplayer.ui.common.TabScaffold
-import com.biskyt.mytvplayer.ui.common.collectIds
 import com.biskyt.mytvplayer.ui.common.favouriteAction
 import com.biskyt.mytvplayer.ui.common.glowRoom
 import com.biskyt.mytvplayer.ui.common.glowRoomPadding
@@ -165,8 +164,9 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
     /** Moving a favourite within its row. */
     val mover = FavouriteMover(viewModelScope, c.favourites) { playlistId.value }
 
-    fun setVodFavourite(type: String, id: Long, favourite: Boolean) = viewModelScope.launch {
-        c.vod.setFavourite(playlistId.value, type, id, favourite)
+    // The user's changes run on the app's scope: the launcher's options (see ItemOptionsActivity) close as they start one.
+    fun setVodFavourite(pid: Long, type: String, id: Long, favourite: Boolean) = c.appScope.launch {
+        c.vod.setFavourite(pid, type, id, favourite)
     }
 
     /** Null until read: Home's first focus waits for it (the row comes first). */
@@ -177,13 +177,13 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
     /** Which channels, movies and series are favourites, for their options. */
     val favouriteSets = c.favourites
 
-    fun setFavourite(ch: ChannelEntity, favourite: Boolean) = viewModelScope.launch {
+    fun setFavourite(ch: ChannelEntity, favourite: Boolean) = c.appScope.launch {
         c.channels.setFavourite(ch.playlistId, ch.streamId, favourite)
     }
 
-    fun removeRecent(ch: ChannelEntity) = viewModelScope.launch { c.channels.removeRecent(ch.playlistId, ch.streamId) }
+    fun removeRecent(ch: ChannelEntity) = c.appScope.launch { c.channels.removeRecent(ch.playlistId, ch.streamId) }
 
-    fun hide(ch: ChannelEntity) = viewModelScope.launch { c.channels.setHidden(ch.playlistId, ch.streamId, true) }
+    fun hide(ch: ChannelEntity) = c.appScope.launch { c.channels.setHidden(ch.playlistId, ch.streamId, true) }
 
     /** The Continue watching card that was played last, while it plays (see [PlayedCardEffect]). */
     var played: WatchProgressEntity? = null
@@ -374,20 +374,26 @@ internal sealed interface HomeTile {
     data class Vod(val type: String, val card: VodCard) : HomeTile
 }
 
-/** Holding OK on a Home card: watch it, and favourites, catch-up and the guide source, or take it off its row. */
+/**
+ * Holding OK on a Home card: watch it, and favourites, catch-up and the guide source, or take it off its row. The TV's
+ * home screen shows the same options for its cards (see ItemOptionsActivity), without Move ([movable]): the launcher
+ * cannot show a card moving in its row.
+ */
 @Composable
-internal fun TileOptions(tile: HomeTile, vm: HomeViewModel, pid: Long, onDismiss: (removed: Boolean) -> Unit) {
+internal fun TileOptions(tile: HomeTile, vm: HomeViewModel, pid: Long, movable: Boolean = true, onDismiss: (removed: Boolean) -> Unit) {
     val close = { onDismiss(false) }
     when (tile) {
         is HomeTile.Channel -> {
             // As in Live TV (the owner, 2026-11-15), with the row's own: Move on Favourites, Remove on Recently watched.
             val ch = tile.ch
             val nav = LocalNavigator.current
-            val favourites = vm.favouriteSets.channels.collectIds()
+            // Not read yet (the launcher's options can open before anything else): a card on Favourites is one.
+            val favourites by vm.favouriteSets.channels.collectAsState()
+            val favourite = favourites?.contains(ch.streamId) ?: (tile.list == ChannelFilter.Favourites)
             val removeRecent = stringResource(R.string.home_remove_recent)
             ChannelOptionsPanel(
                 ch,
-                favourite = ch.streamId in favourites,
+                favourite = favourite,
                 onDismiss = close,
                 play = { nav.push(Screen.Player(ch.playlistId, ch.streamId, tile.list)) },
                 setFavourite = { favourite ->
@@ -401,7 +407,9 @@ internal fun TileOptions(tile: HomeTile, vm: HomeViewModel, pid: Long, onDismiss
                 },
                 restartFilter = { tile.list },
                 beforeHide = listOfNotNull(
-                    moveAction(vm.mover, CAT_LIVE, ch.streamId, close, CHANNEL_ROW_LIMIT)?.takeIf { tile.list == ChannelFilter.Favourites }
+                    moveAction(vm.mover, CAT_LIVE, ch.streamId, close, CHANNEL_ROW_LIMIT)?.takeIf {
+                        movable && tile.list == ChannelFilter.Favourites
+                    }
                 ),
                 last = listOfNotNull(
                     ItemAction.Run(removeRecent) {
@@ -412,7 +420,7 @@ internal fun TileOptions(tile: HomeTile, vm: HomeViewModel, pid: Long, onDismiss
             )
         }
         is HomeTile.CarryOn -> CarryOnOptions(tile.p, onDismiss)
-        is HomeTile.Vod -> FavouriteOptions(tile, vm, pid, onDismiss)
+        is HomeTile.Vod -> FavouriteOptions(tile, vm, pid, movable, onDismiss)
     }
 }
 
@@ -420,10 +428,9 @@ internal fun TileOptions(tile: HomeTile, vm: HomeViewModel, pid: Long, onDismiss
  * A Continue watching card's options (the owner, 2026-11-25): play it, take it off the row, its page (a series' All
  * episodes), then what its page's More… offers for it: a film's favourites, Download and TMDB's options; an episode's
  * own (its description, cast and crew, Download, Watched) and the show's. TMDB's come in once TMDB answers.
- * The TV's home screen shows the same options for its card (see ItemOptionsActivity).
  */
 @Composable
-internal fun CarryOnOptions(p: WatchProgressEntity, onDismiss: (removed: Boolean) -> Unit) {
+private fun CarryOnOptions(p: WatchProgressEntity, onDismiss: (removed: Boolean) -> Unit) {
     val close = { onDismiss(false) }
     val series = p.seriesId
     // An episode watched, or the next one up after it.
@@ -532,7 +539,7 @@ private fun episodeMore(
 
 /** A favourite film's or series' options: open it, favourites and Move, then what its page's More… offers from TMDB. */
 @Composable
-private fun FavouriteOptions(tile: HomeTile.Vod, vm: HomeViewModel, pid: Long, onDismiss: (removed: Boolean) -> Unit) {
+private fun FavouriteOptions(tile: HomeTile.Vod, vm: HomeViewModel, pid: Long, movable: Boolean, onDismiss: (removed: Boolean) -> Unit) {
     val close = { onDismiss(false) }
     val c = LocalContext.current.container
     val film = tile.type == CAT_MOVIE
@@ -540,9 +547,9 @@ private fun FavouriteOptions(tile: HomeTile.Vod, vm: HomeViewModel, pid: Long, o
     var panel by remember { mutableStateOf<TitlePanel?>(null) }
     // A card on these rows is a favourite.
     val actions = vodActions(pid, tile.type, tile.card.id, favourite = true) { favourite ->
-        vm.setVodFavourite(tile.type, tile.card.id, favourite)
+        vm.setVodFavourite(pid, tile.type, tile.card.id, favourite)
         if (!favourite) onDismiss(true)
-    } + listOfNotNull(moveAction(vm.mover, tile.type, tile.card.id, close, VOD_ROW_LIMIT)) +
+    } + listOfNotNull(moveAction(vm.mover, tile.type, tile.card.id, close, VOD_ROW_LIMIT)?.takeIf { movable }) +
         titleExtraActions(pid, tmdb, film, tile.card.title, described = null) { panel = it }
     // Back from one of TMDB's panels goes back to the options, on the option that opened it.
     val used = remember { mutableStateOf<OptionPlace?>(null) }
