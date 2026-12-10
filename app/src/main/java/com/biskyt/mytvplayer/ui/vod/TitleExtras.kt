@@ -226,7 +226,11 @@ fun downloadAction(playlistId: Long, start: suspend AppContainer.() -> DownloadN
         c.appScope.launch {
             val place = runCatching { c.start() }.getOrNull() ?: return@launch
             withContext(Dispatchers.Main) {
-                Toast.makeText(context, appString(R.string.vod_download_started, "${place.folder}/${place.file}"), Toast.LENGTH_LONG).show()
+                Toast.makeText(
+                    context.applicationContext,
+                    appString(R.string.vod_download_started, "${place.folder}/${place.file}"),
+                    Toast.LENGTH_LONG
+                ).show()
             }
         }
     }

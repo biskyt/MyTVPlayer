@@ -73,6 +73,7 @@ import com.biskyt.mytvplayer.launcher.TvLauncher
 import com.biskyt.mytvplayer.player.Ac3Encoder
 import com.biskyt.mytvplayer.player.PlaybackEngine
 import com.biskyt.mytvplayer.ui.common.UpdateStatus
+import com.biskyt.mytvplayer.ui.home.LauncherScreen
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -257,6 +258,9 @@ class AppContainer(context: Context, launcherWriter: LauncherWriter = TvLauncher
 
     /** A card on the TV's home screen opened the app, until it's shown (see AppRoot). */
     val launcherTarget = MutableStateFlow<LauncherTarget?>(null)
+
+    /** A screen that the launcher's options of a card chose (see ItemOptionsActivity), until AppRoot opens it. */
+    val launcherScreen = MutableStateFlow<LauncherScreen?>(null)
 
     /** The TV guide, asked for by another app (see MainActivity): AppRoot opens it, then sets this back. */
     val openGuide = MutableStateFlow(false)

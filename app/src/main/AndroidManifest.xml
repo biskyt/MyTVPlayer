@@ -66,6 +66,23 @@
             </intent-filter>
         </activity-alias>
 
+        <!-- A Continue watching card's options, for a launcher that asks for them (such as MyTVLauncher): a task of its
+             own and see-through, so the launcher stays in view behind them and closing them goes back to it. -->
+        <activity
+            android:name=".ItemOptionsActivity"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.MyTVPlayer.Options">
+            <intent-filter>
+                <action android:name="${applicationId}.action.ITEM_OPTIONS" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
         <!-- The launcher's pictures and its request for the app's cards: off until the user turns the home screen rows on
              (see TvLauncher.setEnabled), so they cost nothing while it is off. -->
         <provider

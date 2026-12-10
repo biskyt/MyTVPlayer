@@ -95,6 +95,7 @@ import com.biskyt.mytvplayer.ui.vod.TmdbTitleScreen
 import com.biskyt.mytvplayer.ui.vod.VodBrowseScreen
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.launch
 
 @Composable
 fun AppRoot() {
@@ -134,7 +135,15 @@ fun AppRoot() {
         }
         // A card on the TV's home screen: its film, episode or channel plays over Home, or its page or list opens, if it
         // still may (see LauncherSync).
-        LaunchedEffect(nav) { container.launcherTarget.filterNotNull().collect { openFromLauncher(container, nav, it) } }
+        LaunchedEffect(nav) {
+            launch { container.launcherTarget.filterNotNull().collect { openFromLauncher(container, nav, it) } }
+            // A screen that the launcher's options of a card chose (see ItemOptionsActivity): as the card's own.
+            container.launcherScreen.filterNotNull().collect {
+                container.launcherScreen.value = null
+                showPlaylist(container, it.playlistId)
+                nav.openCard(it.screen)
+            }
+        }
         // The TV guide, asked for by another app (see MainActivity): over Home, as the remote's Guide button there.
         LaunchedEffect(nav) {
             container.openGuide.filter { it }.collect {
@@ -218,7 +227,10 @@ private suspend fun firstScreen(container: AppContainer, s: Settings, safeStart:
     }
     // Not when opened with a backup file, from a card on the TV's home screen or for the TV guide: that's what to show
     // (see MainActivity).
-    val opened = container.openedFile.value != null || container.launcherTarget.value != null || container.openGuide.value
+    val opened = container.openedFile.value != null ||
+        container.launcherTarget.value != null ||
+        container.launcherScreen.value != null ||
+        container.openGuide.value
     if (s.startOnLastChannel &&
         !opened &&
         s.lastChannelId != 0L &&
@@ -234,11 +246,7 @@ private suspend fun firstScreen(container: AppContainer, s: Settings, safeStart:
 private suspend fun openFromLauncher(container: AppContainer, nav: Navigator, t: LauncherTarget) {
     container.launcherTarget.value = null
     if (!container.launcherSync.allows(t)) return
-    // As the playlist screen switches (see PlaylistsViewModel.activate): with its update, if it is due.
-    if (container.settings.current().activePlaylistId != t.playlistId) {
-        container.settings.update { it.copy(activePlaylistId = t.playlistId) }
-        container.sync.switchTo(t.playlistId)
-    }
+    showPlaylist(container, t.playlistId)
     when (t.kind) {
         // A row's list: the app's own screen, as before.
         LauncherTarget.FAVOURITES -> nav.reset(Screen.Live(ChannelFilter.Favourites))
@@ -249,6 +257,15 @@ private suspend fun openFromLauncher(container: AppContainer, nav: Navigator, t:
         LauncherTarget.MOVIE_PAGE -> nav.openCard(Screen.MovieDetails(t.playlistId, t.itemId))
         LauncherTarget.SERIES_PAGE -> nav.openCard(Screen.SeriesDetails(t.playlistId, t.itemId))
         VOD_MOVIE, VOD_EPISODE -> nav.openCard(Screen.VodPlayer(t.playlistId, t.itemId, t.seriesId, continueSeries = true))
+    }
+}
+
+/** Playlist [pid], for a card on the TV's home screen: as the playlist screen switches (see PlaylistsViewModel.activate). */
+private suspend fun showPlaylist(container: AppContainer, pid: Long) {
+    // With its update, if it is due.
+    if (container.settings.current().activePlaylistId != pid) {
+        container.settings.update { it.copy(activePlaylistId = pid) }
+        container.sync.switchTo(pid)
     }
 }
 
