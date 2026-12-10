@@ -3,6 +3,10 @@
 Each version's section becomes its GitHub release notes, so it is written for the people using the app: plain
 English, one bullet of one sentence per change.
 
+## 1.58.0
+
+- MyTVLauncher shows MyTVPlayer's own options for a card in Continue watching.
+
 ## 1.57.0
 
 - Channel names are shown without the prefix that their category shows already.

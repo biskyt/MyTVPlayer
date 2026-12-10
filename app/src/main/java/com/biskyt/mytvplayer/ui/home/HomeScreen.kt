@@ -185,8 +185,6 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
 
     fun hide(ch: ChannelEntity) = viewModelScope.launch { c.channels.setHidden(ch.playlistId, ch.streamId, true) }
 
-    fun forget(p: WatchProgressEntity) = viewModelScope.launch { c.vod.forgetProgress(p) }
-
     /** The Continue watching card that was played last, while it plays (see [PlayedCardEffect]). */
     var played: WatchProgressEntity? = null
 
@@ -413,7 +411,7 @@ internal fun TileOptions(tile: HomeTile, vm: HomeViewModel, pid: Long, onDismiss
                 ),
             )
         }
-        is HomeTile.CarryOn -> CarryOnOptions(tile.p, vm, onDismiss)
+        is HomeTile.CarryOn -> CarryOnOptions(tile.p, onDismiss)
         is HomeTile.Vod -> FavouriteOptions(tile, vm, pid, onDismiss)
     }
 }
@@ -422,9 +420,10 @@ internal fun TileOptions(tile: HomeTile, vm: HomeViewModel, pid: Long, onDismiss
  * A Continue watching card's options (the owner, 2026-11-25): play it, take it off the row, its page (a series' All
  * episodes), then what its page's More… offers for it: a film's favourites, Download and TMDB's options; an episode's
  * own (its description, cast and crew, Download, Watched) and the show's. TMDB's come in once TMDB answers.
+ * The TV's home screen shows the same options for its card (see ItemOptionsActivity).
  */
 @Composable
-private fun CarryOnOptions(p: WatchProgressEntity, vm: HomeViewModel, onDismiss: (removed: Boolean) -> Unit) {
+internal fun CarryOnOptions(p: WatchProgressEntity, onDismiss: (removed: Boolean) -> Unit) {
     val close = { onDismiss(false) }
     val series = p.seriesId
     // An episode watched, or the next one up after it.
@@ -442,7 +441,7 @@ private fun CarryOnOptions(p: WatchProgressEntity, vm: HomeViewModel, onDismiss:
             stringResource(R.string.home_remove_carry_on),
             stringResource(if (series == null) R.string.home_forget_movie else R.string.home_forget_series)
         ) {
-            vm.forget(p)
+            c.appScope.launch { c.vod.forgetProgress(p) }
             onDismiss(true)
         },
         if (series == null) {
@@ -521,7 +520,7 @@ private fun episodeMore(
             c.appScope.launch {
                 if (!c.setEpisodeWatched(p.playlistId, series, p.itemId, watched)) {
                     withContext(Dispatchers.Main) {
-                        Toast.makeText(context, appString(R.string.vod_episodes_failed), Toast.LENGTH_LONG).show()
+                        Toast.makeText(context.applicationContext, appString(R.string.vod_episodes_failed), Toast.LENGTH_LONG).show()
                     }
                 }
             }

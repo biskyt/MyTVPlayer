@@ -141,6 +141,17 @@ class LauncherSync(
     }
 
     /**
+     * The Continue watching item of a Play Next card's [key] (see [cardKey]), for the launcher's options of the card (see
+     * ItemOptionsActivity). Null while the rows are off, for a key that is not one, for an item that is gone, or for one that may not open now.
+     */
+    suspend fun carryOn(key: String?): WatchProgressEntity? {
+        // Nothing while the rows are off: the launcher has no cards of the app then.
+        val t = key?.takeIf { settings.current().launcherRows }?.let(::cardTarget) ?: return null
+        // (Only a film's or an episode's: no other kind has progress.)
+        return if (allows(t)) db.vod().progress(t.playlistId, t.kind, t.itemId) else null
+    }
+
+    /**
      * The cards: at once (and for another playlist), then once changes stop for [SETTLE_MS]. Playback saves its place
      * every 15 s: the cards are written once it stops, not all the way through.
      */
@@ -196,7 +207,7 @@ class LauncherSync(
      * next one, so its own numbers are left out.
      */
     private fun WatchProgressEntity.card() = PlayNextCard(
-        key = "$playlistId:$kind:$itemId",
+        key = cardKey(this),
         title = title,
         episode = if (kind == VOD_EPISODE && !finished) {
             PlayNextCard.Episode(season, episode, episodeTitle?.let { VodTitles.episodeName(it, title) })
@@ -266,6 +277,16 @@ class LauncherSync(
         private const val PLAYLIST = "playlist"
         private const val ITEM = "item"
         private const val SERIES = "series"
+
+        /** A Play Next card's key: the launcher's row is matched to it, and the launcher sends it back for its options. */
+        fun cardKey(p: WatchProgressEntity) = "${p.playlistId}:${p.kind}:${p.itemId}"
+
+        /** What [cardKey] made [key] from, or null for a key that is not one. */
+        private fun cardTarget(key: String): LauncherTarget? = key.split(':').takeIf { it.size == 3 }?.let { (pid, kind, id) ->
+            val playlist = pid.toLongOrNull()
+            val item = id.toLongOrNull()
+            if (playlist != null && item != null) LauncherTarget(kind, playlist, item) else null
+        }
 
         /** What a launcher card asks the app to open ([intent] from the card), or null for another intent. */
         fun target(context: Context, intent: Intent): LauncherTarget? {
