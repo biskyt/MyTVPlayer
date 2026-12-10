@@ -10,7 +10,9 @@ import com.biskyt.mytvplayer.launcher.Published
 import com.biskyt.mytvplayer.ui.theme.autoFindsTv
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.job
 import org.robolectric.shadows.ShadowLooper
 
 /** The real app wiring, minus the background scheduler (WorkManager isn't set up under Robolectric). */
@@ -66,6 +68,9 @@ class TestApp : MyTvApp() {
             container.http.dispatcher.cancelAll()
             // Again, for what stopping posted (before the database it may still use is closed).
             runMainLooperDown()
+            // Cancelling does not stop a query that runs already (as the launcher rows' query of the next change):
+            // closed under it, it fails in the next test.
+            awaitStopped(container.appScope.coroutineContext.job)
             container.db.close()
         } finally {
             try {
@@ -74,6 +79,18 @@ class TestApp : MyTvApp() {
                 super.onTerminate()
             }
         }
+    }
+
+    /** Waits until [job] ends, running the main thread's work meanwhile (a child can end there), for at most a while. */
+    private fun awaitStopped(job: Job) {
+        // Real time: Robolectric's SystemClock stands still.
+        val until = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(STOP_WAIT_MS)
+        while (!job.isCompleted && System.nanoTime() < until) {
+            ShadowLooper.shadowMainLooper().idle()
+            Thread.sleep(1)
+        }
+        // Not a failure here (the test is over), but named: the next test can fail on the closed database.
+        if (!job.isCompleted) System.err.println("The app's work still ran after $STOP_WAIT_MS ms:\n${otherThreads()}")
     }
 
     /**
@@ -98,6 +115,7 @@ class TestApp : MyTvApp() {
     private companion object {
         /** A display frame, a little over 16ms. */
         const val FRAME_MS = 17L
+        const val STOP_WAIT_MS = 5_000L
         const val MAX_FRAMES = 100
     }
 }

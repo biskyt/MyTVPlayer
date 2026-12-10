@@ -12,6 +12,9 @@ import androidx.test.core.app.ApplicationProvider
 import com.biskyt.mytvplayer.ItemOptionsActivity
 import com.biskyt.mytvplayer.MainActivity
 import com.biskyt.mytvplayer.data.LauncherSync
+import com.biskyt.mytvplayer.data.LauncherTarget
+import com.biskyt.mytvplayer.data.db.CAT_LIVE
+import com.biskyt.mytvplayer.data.db.CAT_MOVIE
 import com.biskyt.mytvplayer.data.db.VOD_MOVIE
 import com.biskyt.mytvplayer.data.db.WatchProgressEntity
 import com.biskyt.mytvplayer.testutil.FakeProvider
@@ -24,6 +27,7 @@ import com.biskyt.mytvplayer.ui.home.LauncherScreen
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -36,7 +40,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
- * A launcher (MyTVLauncher) asks for the options of a Continue watching card on the TV's home screen: the app shows
+ * A launcher (MyTVLauncher) asks for the options of a card on the TV's home screen (Continue watching, or a favourite): the app shows
  * the same options as on Home, over the launcher, and does what is chosen (the owner, 2026-12-10).
  */
 @RunWith(RobolectricTestRunner::class)
@@ -54,6 +58,8 @@ class ItemOptionsUiTest {
         pid = app.container.addHomeTv(provider, vod = true)
         film = WatchProgressEntity(pid, VOD_MOVIE, 501, 600_000, 6_000_000, System.currentTimeMillis(), "Dune", null)
         app.container.vod.saveProgress(film)
+        app.container.channels.setFavourite(pid, 102, true)
+        app.container.vod.setFavourite(pid, CAT_MOVIE, 701, true)
         // The launcher has the app's cards only with "Show on the TV's home screen" on.
         app.container.settings.update { it.copy(launcherRows = true) }
     }
@@ -112,6 +118,43 @@ class ItemOptionsUiTest {
             LauncherScreen(pid, Screen.VodPlayer(pid, 501, null, continueSeries = true)),
             app.container.launcherScreen.value
         )
+    }
+
+    private fun shown(text: String) = compose.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()
+
+    @Test
+    fun `a favourite channel's card has Home's options, without Move, and Remove from favourites works`() {
+        options("$pid:102").use {
+            compose.waitForText("Remove from favourites")
+            assertFalse("the launcher cannot show a card moving", shown("Move"))
+            tap("Remove from favourites")
+            it.waitClosed()
+        }
+        compose.waitAdvancingClock(50) { runBlocking { 102L !in app.container.favourites.order(pid, CAT_LIVE) } }
+    }
+
+    @Test
+    fun `a favourite film's card has Home's options, without Move`() {
+        options("$pid:${LauncherTarget.MOVIE_PAGE}:701").use {
+            compose.waitForText("Remove from favourites")
+            assertFalse(shown("Move"))
+            tap("Remove from favourites")
+            it.waitClosed()
+        }
+        compose.waitAdvancingClock(50) { runBlocking { app.container.vod.favouriteCard(pid, CAT_MOVIE, 701) } == null }
+    }
+
+    @Test
+    fun `a card of another playlist than the one shown closes at once`() {
+        // A second playlist with the same favourite, while the first is shown: its card may open, but not now.
+        val other = runBlocking {
+            app.container.addHomeTv(provider).also {
+                app.container.channels.setFavourite(it, 102, true)
+                app.container.settings.update { s -> s.copy(activePlaylistId = pid) }
+            }
+        }
+        options("$other:102").use { it.waitClosed() }
+        assertNull(shadowOf(app).nextStartedActivity)
     }
 
     @Test

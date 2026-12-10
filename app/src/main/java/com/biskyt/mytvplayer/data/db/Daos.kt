@@ -885,6 +885,14 @@ interface VodDao {
     @Query("$SERIES_CARD $SERIES_FAVOURITES $FAVOURITE_ORDER LIMIT :limit")
     fun observeSeriesFavourites(pid: Long, limit: Int): Flow<List<VodCard>>
 
+    // One favourite's card, as in the lists above: null if it is not a favourite (or not shown) any more.
+
+    @Query("$MOVIE_CARD $MOVIE_FAVOURITES AND m.streamId = :id")
+    suspend fun movieFavourite(pid: Long, id: Long): VodCard?
+
+    @Query("$SERIES_CARD $SERIES_FAVOURITES AND s.seriesId = :id")
+    suspend fun seriesFavourite(pid: Long, id: Long): VodCard?
+
     /** The favourite movies for the TV's home screen: never a restricted one, locked or not (see LauncherSync). */
     @Query("$MOVIE_CARD $MOVIE_FAVOURITE_JOIN AND NOT $M_RESTRICTED $FAVOURITE_ORDER LIMIT :limit")
     fun observeLauncherMovieFavourites(pid: Long, limit: Int): Flow<List<VodCard>>

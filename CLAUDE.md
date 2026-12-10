@@ -248,12 +248,13 @@ These are built in already. Keep them when changing the areas they cover.
     read. A list that waits for its server's other downloads has no line (`ListStep`).
   - It never takes focus, never moves the layout, and is hidden during playback. A run that starts during playback
     does not flash.
-- **The launcher's options of a card** (1.58.0, the owner, 2026-12-10): MyTVLauncher opens
-  `<applicationId>.action.ITEM_OPTIONS` with the string extra `key` (the Watch Next row's internal provider id,
-  `LauncherSync.cardKey`) for a Continue watching card. `ItemOptionsActivity` shows Home's own options for it
-  (`CarryOnOptions`), see-through over the launcher, in a task of its own. A screen that an option opens goes to
-  MainActivity as the card's own (`AppContainer.launcherScreen`), so Back goes back to the launcher. MyPlexPlayer has
-  the same contract.
+- **The launcher's options of a card** (1.58.0 and 1.59.0, the owner, 2026-12-10): MyTVLauncher opens
+  `<applicationId>.action.ITEM_OPTIONS` with the string extra `key` (the card's internal provider id) for a Continue
+  watching card or a favourite channel, film or series (`LauncherSync.cardKey`, `channelKey`, `pageKey`).
+  `ItemOptionsActivity` shows Home's own options for it (`TileOptions`), see-through over the launcher, in a task of its
+  own. Move is left out (the owner's choice): the launcher cannot show a card moving in its row. A screen that an
+  option opens goes to MainActivity as the card's own (`AppContainer.launcherScreen`), so Back goes back to the
+  launcher. MyPlexPlayer has the same contract.
 - **Audio passthrough** (Dolby Atmos and other surround formats go to the soundbar or TV) is on by default, with a
   setting to turn it off.
 - **Subtitles** default to forced subtitles only, in the system language. Settings choose the default language or
