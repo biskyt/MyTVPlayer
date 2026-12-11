@@ -20,6 +20,8 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.biskyt.mytvplayer.data.LauncherSync
 import com.biskyt.mytvplayer.ui.AppRoot
+import com.biskyt.mytvplayer.ui.GUIDE
+import com.biskyt.mytvplayer.ui.Screen
 import com.biskyt.mytvplayer.ui.common.hasTouchScreen
 import com.biskyt.mytvplayer.ui.common.isActing
 
@@ -69,16 +71,16 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * A backup file opened with MyTVPlayer from another app, for Backup & restore to offer, or a card on the TV's home
-     * screen or the TV guide (the .TvGuide entry, for another app), for the app to open (see AppRoot).
+     * What another app opened MyTVPlayer with, for AppRoot to show. This is a card on the TV's home screen, or a screen
+     * of an entry for other apps (the TV guide or Search). Otherwise, it is a backup file, for Backup & restore to offer.
      */
     private fun takeOpenedFile(intent: Intent) {
         LauncherSync.target(this, intent)?.let {
             container.launcherTarget.value = it
             return
         }
-        if (asksForGuide(this, intent)) {
-            container.openGuide.value = true
+        entryScreen(this, intent)?.let {
+            container.openEntry.value = it
             return
         }
         intent.openedFile()?.let { container.openedFile.value = it }
@@ -86,14 +88,24 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         /**
-         * Whether [intent] asks for the TV guide, through the .TvGuide entry for other apps (such as a launcher), an alias
-         * of this activity in the manifest: by its name or by its action.
+         * The screen that [intent] asks for through an entry for other apps (such as a launcher), an alias of this activity
+         * in the manifest: by its name or by its action. Null for another intent.
          */
-        fun asksForGuide(context: Context, intent: Intent): Boolean = intent.action == "${context.packageName}.action.TV_GUIDE" ||
-            intent.component?.className == GUIDE_ENTRY
+        fun entryScreen(context: Context, intent: Intent): Screen? = ENTRIES.firstOrNull {
+            intent.action == "${context.packageName}.action.${it.action}" || intent.component?.className == it.name
+        }?.screen
 
-        /** The entry's name: as in the manifest (the app's namespace and ".TvGuide"). */
+        /** The entries' names: as in the manifest (the app's namespace and the alias's name). */
         const val GUIDE_ENTRY = "com.biskyt.mytvplayer.TvGuide"
+        const val SEARCH_ENTRY = "com.biskyt.mytvplayer.Search"
+
+        private class Entry(val name: String, val action: String, val screen: Screen)
+
+        /** The TV guide, as the remote's Guide button on Home, and Search, as the search button on Home's bar. */
+        private val ENTRIES = listOf(
+            Entry(GUIDE_ENTRY, "TV_GUIDE", GUIDE),
+            Entry(SEARCH_ENTRY, "SEARCH", Screen.Search())
+        )
     }
 
     /** OK, Options and Guide presses that began in this window (see [dispatchKeyEvent]). */

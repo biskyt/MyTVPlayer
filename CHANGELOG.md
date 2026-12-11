@@ -3,6 +3,10 @@
 Each version's section becomes its GitHub release notes, so it is written for the people using the app: plain
 English, one bullet of one sentence per change.
 
+## 1.60.0
+
+- MyTVLauncher can open MyTVPlayer's Search.
+
 ## 1.59.0
 
 - MyTVLauncher shows MyTVPlayer's own options for a favourite channel, film or series.

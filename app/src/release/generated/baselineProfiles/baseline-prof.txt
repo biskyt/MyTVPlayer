@@ -23878,7 +23878,7 @@ HSPLcom/biskyt/mytvplayer/MainActivity$$ExternalSyntheticLambda0;->invoke()Ljava
 Lcom/biskyt/mytvplayer/MainActivity$Companion;
 HSPLcom/biskyt/mytvplayer/MainActivity$Companion;-><init>()V
 HSPLcom/biskyt/mytvplayer/MainActivity$Companion;-><init>(Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-HSPLcom/biskyt/mytvplayer/MainActivity$Companion;->asksForGuide(Landroid/content/Context;Landroid/content/Intent;)Z
+HSPLcom/biskyt/mytvplayer/MainActivity$Companion;->entryScreen(Landroid/content/Context;Landroid/content/Intent;)Lcom/biskyt/mytvplayer/ui/Screen;
 Lcom/biskyt/mytvplayer/MainActivityKt;
 HSPLcom/biskyt/mytvplayer/MainActivityKt;->openedFile(Landroid/content/Intent;)Landroid/net/Uri;
 HSPLcom/biskyt/mytvplayer/MainActivityKt;->setSystemBarsHidden(Landroid/view/Window;Z)V

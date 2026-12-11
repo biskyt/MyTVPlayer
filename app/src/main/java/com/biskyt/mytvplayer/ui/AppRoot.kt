@@ -93,7 +93,6 @@ import com.biskyt.mytvplayer.ui.vod.PersonScreen
 import com.biskyt.mytvplayer.ui.vod.SeriesDetailsScreen
 import com.biskyt.mytvplayer.ui.vod.TmdbTitleScreen
 import com.biskyt.mytvplayer.ui.vod.VodBrowseScreen
-import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 
@@ -144,12 +143,13 @@ fun AppRoot() {
                 nav.openCard(it.screen)
             }
         }
-        // The TV guide, asked for by another app (see MainActivity): over Home, as the remote's Guide button there.
+        // The TV guide or Search, asked for by another app (see MainActivity): over Home, as the remote's Guide button or
+        // the bar's search button there.
         LaunchedEffect(nav) {
-            container.openGuide.filter { it }.collect {
-                container.openGuide.value = false
+            container.openEntry.filterNotNull().collect {
+                container.openEntry.value = null
                 // As a card on the TV's home screen: Back goes back to the launcher.
-                if (container.playlists.get(container.settings.current().activePlaylistId) != null) nav.openCard(GUIDE)
+                if (container.playlists.get(container.settings.current().activePlaylistId) != null) nav.openCard(it)
             }
         }
         // Restricted content hidden again (the app was left): a player or details page that may show it closes, back to
@@ -225,12 +225,12 @@ private suspend fun firstScreen(container: AppContainer, s: Settings, safeStart:
         playlist.isStale() -> container.sync.refreshAll()
         needsVod(container, playlist) -> container.sync.refreshVod(playlist.id)
     }
-    // Not when opened with a backup file, from a card on the TV's home screen or for the TV guide: that's what to show
-    // (see MainActivity).
+    // Not when opened with a backup file, from a card on the TV's home screen, or for the TV guide or Search: that's what
+    // to show (see MainActivity).
     val opened = container.openedFile.value != null ||
         container.launcherTarget.value != null ||
         container.launcherScreen.value != null ||
-        container.openGuide.value
+        container.openEntry.value != null
     if (s.startOnLastChannel &&
         !opened &&
         s.lastChannelId != 0L &&
@@ -283,8 +283,8 @@ private fun Navigator.openCard(screen: Screen) {
 private fun Modifier.guideButton(nav: Navigator, hasPlaylist: Boolean) =
     onGuideKey({ hasPlaylist && guideButtonOpensGuide(nav.current.screen) }) { nav.push(GUIDE) }
 
-/** The TV guide, opened on top (Back returns to what was there). */
-private val GUIDE = Screen.Live(guide = true)
+/** The TV guide, opened on top (Back returns to what was there), also by another app (see MainActivity). */
+internal val GUIDE = Screen.Live(guide = true)
 
 /**
  * Movies and series not loaded yet (e.g. just updated from a version without them). M3U ones only if never loaded:
