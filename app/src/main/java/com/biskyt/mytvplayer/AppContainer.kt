@@ -72,6 +72,7 @@ import com.biskyt.mytvplayer.launcher.LauncherWriter
 import com.biskyt.mytvplayer.launcher.TvLauncher
 import com.biskyt.mytvplayer.player.Ac3Encoder
 import com.biskyt.mytvplayer.player.PlaybackEngine
+import com.biskyt.mytvplayer.ui.Screen
 import com.biskyt.mytvplayer.ui.common.UpdateStatus
 import com.biskyt.mytvplayer.ui.home.LauncherScreen
 import java.util.concurrent.TimeUnit
@@ -262,8 +263,8 @@ class AppContainer(context: Context, launcherWriter: LauncherWriter = TvLauncher
     /** A screen that the launcher's options of a card chose (see ItemOptionsActivity), until AppRoot opens it. */
     val launcherScreen = MutableStateFlow<LauncherScreen?>(null)
 
-    /** The TV guide, asked for by another app (see MainActivity): AppRoot opens it, then sets this back. */
-    val openGuide = MutableStateFlow(false)
+    /** The TV guide or Search, asked for by another app (see MainActivity): AppRoot opens it, then sets this back. */
+    val openEntry = MutableStateFlow<Screen?>(null)
 
     /** Whether the user added a TMDB key (Settings › TMDB): null until the settings are read. */
     val tmdbOn: StateFlow<Boolean?> = settings.settings.map { it.tmdbKey.isNotBlank() }.stateIn(appScope, SharingStarted.Eagerly, null)

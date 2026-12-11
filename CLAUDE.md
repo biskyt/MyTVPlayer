@@ -255,6 +255,11 @@ These are built in already. Keep them when changing the areas they cover.
   own. Move is left out (the owner's choice): the launcher cannot show a card moving in its row. A screen that an
   option opens goes to MainActivity as the card's own (`AppContainer.launcherScreen`), so Back goes back to the
   launcher. MyPlexPlayer has the same contract.
+- **Screens for other apps** (the TV guide; Search since 1.60.0, the owner, 2026-12-11):
+  - An app such as MyTVLauncher opens `<applicationId>.action.TV_GUIDE` or `<applicationId>.action.SEARCH`.
+  - These are the `.TvGuide` and `.Search` entries, aliases of MainActivity.
+  - The screen opens over Home, as the Guide button or the bar's search button there. Back goes back to the launcher.
+  - A new screen needs an alias in the manifest and an entry in `MainActivity.ENTRIES`.
 - **Audio passthrough** (Dolby Atmos and other surround formats go to the soundbar or TV) is on by default, with a
   setting to turn it off.
 - **Subtitles** default to forced subtitles only, in the system language. Settings choose the default language or

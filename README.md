@@ -113,9 +113,11 @@ cropped ([credits, with each image's author and licence](app/src/test/resources/
   playlist's proxy), and restricted titles and channels never go there. Back from what a card opens returns to the
   TV's home screen, and Continue watching there is updated as soon as playback stops. Android TV's own launcher and others that read the TV provider
   show them; Google TV's home screen shows no app rows.
-- **The TV guide for other apps**: a launcher (such as MyTVLauncher) can open the TV guide directly, as the remote's
-  Guide button does on Home. It opens the component `com.biskyt.mytvplayer/.TvGuide`, or the action
-  `com.biskyt.mytvplayer.action.TV_GUIDE`.
+- **Screens for other apps**: a launcher (such as MyTVLauncher) can open these screens directly:
+  - The TV guide, as the remote's Guide button does on Home. Use the component `com.biskyt.mytvplayer/.TvGuide`, or
+    the action `com.biskyt.mytvplayer.action.TV_GUIDE`.
+  - Search, as the search button does on Home's bar. Use the component `com.biskyt.mytvplayer/.Search`, or the action
+    `com.biskyt.mytvplayer.action.SEARCH`.
 - **Looks after its own storage**: only the guide for channels you use is kept, logos are capped and the database is
   kept compact.
 

@@ -65,6 +65,17 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity-alias>
+        <!-- Search, for another app to open (such as a launcher): as the search button on Home's bar. -->
+        <activity-alias
+            android:name=".Search"
+            android:exported="true"
+            android:label="@string/common_search"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="${applicationId}.action.SEARCH" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity-alias>
 
         <!-- A Continue watching card's options, for a launcher that asks for them (such as MyTVLauncher): a task of its
              own and see-through, so the launcher stays in view behind them and closing them goes back to it. -->
